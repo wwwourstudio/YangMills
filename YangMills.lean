@@ -8736,4 +8736,194 @@ theorem finiteSiteActionPart_supported (k : Fin 3 → Nat) (t : Nat)
 #print axioms finiteSiteActionPart_supported
 end MassGapArchive.ConstructedDomain
 
+
+
+/-! FIN-C03.RP02d.1 exact normalized compact SU(2) Haar inversion.
+This uses two-sided Haar uniqueness, not commutativity. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory TopologicalSpace
+open scoped ENNReal
+local instance : CompactSpace SU2 := su2_compactSpace
+local instance : IsTopologicalGroup SU2 := su2_topological_group
+local instance : SecondCountableTopology Mat2 :=
+  inferInstanceAs (SecondCountableTopology (Fin 2 → Fin 2 → ℂ))
+local instance : SecondCountableTopology SU2 :=
+  Topology.IsInducing.subtypeVal.secondCountableTopology
+noncomputable section
+local instance : MeasurableSpace SU2 := borel SU2
+local instance : BorelSpace SU2 := ⟨rfl⟩
+local instance : IsProbabilityMeasure su2NormalizedHaar := ⟨su2NormalizedHaar_univ⟩
+local instance : Measure.IsMulRightInvariant su2NormalizedHaar := su2NormalizedHaar_right_invariant
+theorem su2NormalizedHaar_inv_univ :
+    su2NormalizedHaar.inv Set.univ = 1 := by
+  rw [Measure.inv_def, Measure.map_apply measurable_inv MeasurableSet.univ]
+  simpa only [Set.preimage_univ] using su2NormalizedHaar_univ
+theorem su2NormalizedHaar_inv_invariant : Measure.IsInvInvariant su2NormalizedHaar := by
+  constructor
+  let ν : Measure SU2 := su2NormalizedHaar.inv
+  have hν : ν Set.univ = 1 := su2NormalizedHaar_inv_univ
+  let _ : IsProbabilityMeasure ν := ⟨hν⟩
+  let _ : Measure.IsMulLeftInvariant ν := by
+    change Measure.IsMulLeftInvariant su2NormalizedHaar.inv
+    infer_instance
+  exact ((Measure.haarMeasure_eq_iff (⊤ : PositiveCompacts SU2) ν).2
+    (by change ν Set.univ = 1; exact hν)).symm
+theorem su2NormalizedHaar_inv_preserving :
+    MeasurePreserving (fun u : SU2 => u⁻¹) su2NormalizedHaar su2NormalizedHaar := by
+  let _ : Measure.IsInvInvariant su2NormalizedHaar := su2NormalizedHaar_inv_invariant
+  exact Measure.measurePreserving_inv su2NormalizedHaar
+#print axioms su2NormalizedHaar_inv_univ
+#print axioms su2NormalizedHaar_inv_invariant
+#print axioms su2NormalizedHaar_inv_preserving
+end
+end AxiomWilsonStationaryCandidate
+
+/-! FIN-C03.RP02d.2 exact raw Haar reflection and weighted Wilson law. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory TopologicalSpace MassGapArchive.ConstructedDomain
+open scoped ENNReal
+local instance : CompactSpace SU2 := su2_compactSpace
+local instance : IsTopologicalGroup SU2 := su2_topological_group
+local instance : SecondCountableTopology Mat2 :=
+  inferInstanceAs (SecondCountableTopology (Fin 2 → Fin 2 → ℂ))
+local instance : SecondCountableTopology SU2 :=
+  Topology.IsInducing.subtypeVal.secondCountableTopology
+noncomputable section
+local instance : MeasurableSpace SU2 := borel SU2
+local instance : BorelSpace SU2 := ⟨rfl⟩
+local instance : IsProbabilityMeasure su2NormalizedHaar := ⟨su2NormalizedHaar_univ⟩
+
+/-- The actual finite raw link permutation preserves the product of Haar factors. -/
+theorem finiteSiteRawPermutation_haar_preserving (k : Fin 3 → Nat) (t : Nat) :
+    MeasurePreserving
+      (fun u : FiniteRawLink k t → SU2 => fun l => u (finiteReflectRawLink k t (finiteTimeReflectSite t) l))
+      (finiteProductHaar k t) (finiteProductHaar k t) := by
+  let e : FiniteRawLink k t ≃ FiniteRawLink k t :=
+    Function.Involutive.toPerm (finiteReflectRawLink k t (finiteTimeReflectSite t)) (finiteSiteRawReflection_involutive k t)
+  have hp := measurePreserving_piCongrLeft
+    (α := fun _ : FiniteRawLink k t => SU2) (fun _ => su2NormalizedHaar) e
+  have hps := MeasurePreserving.symm (MeasurableEquiv.piCongrLeft (fun _ => SU2) e) hp
+  exact hps
+
+/-- Inverting only temporal coordinates preserves independent normalized Haar factors. -/
+theorem finiteTemporalInversion_haar_preserving (k : Fin 3 → Nat) (t : Nat) :
+    MeasurePreserving (fun u : FiniteRawLink k t → SU2 => fun l =>
+      match l.2 with
+      | .inl _ => u l
+      | .inr _ => (u l)⁻¹) (finiteProductHaar k t) (finiteProductHaar k t) := by
+  let f : (i : FiniteRawLink k t) → SU2 → SU2 := fun l u =>
+    match l.2 with
+    | .inl _ => u
+    | .inr _ => u⁻¹
+  have hf : ∀ l, MeasurePreserving (f l) su2NormalizedHaar su2NormalizedHaar := by
+    intro l
+    rcases l with ⟨x,d⟩
+    cases d with
+    | inl i => exact MeasurePreserving.id su2NormalizedHaar
+    | inr v => exact su2NormalizedHaar_inv_preserving
+  exact measurePreserving_pi (fun _ => su2NormalizedHaar) (fun _ => su2NormalizedHaar) hf
+
+theorem finiteSiteReflection_haar_preserving (k : Fin 3 → Nat) (t : Nat) :
+    MeasurePreserving (finiteReflectConfiguration k t (finiteTimeReflectSite t))
+      (finiteProductHaar k t) (finiteProductHaar k t) :=
+  (finiteTemporalInversion_haar_preserving k t).comp (finiteSiteRawPermutation_haar_preserving k t)
+
+theorem finiteSiteWilsonMeasure_reflection_preserving (k : Fin 3 → Nat) (t : Nat) (β : ℝ) :
+    MeasurePreserving (finiteReflectConfiguration k t (finiteTimeReflectSite t))
+      (finiteWilsonMeasure k t β) (finiteWilsonMeasure k t β) := by
+  have hp := finiteSiteReflection_haar_preserving k t
+  refine ⟨hp.measurable, ?_⟩
+  ext s hs
+  rw [Measure.map_apply hp.measurable hs]
+  simp only [finiteWilsonMeasure, smul_apply, withDensity_apply _ (hp.measurable hs),
+    withDensity_apply _ hs]
+  congr 1
+  simpa only [finiteSiteWilsonWeight_reflect] using
+    hp.setLIntegral_comp_preimage hs (finiteWilsonWeight_measurable k t β)
+#print axioms finiteSiteRawPermutation_haar_preserving
+#print axioms finiteTemporalInversion_haar_preserving
+#print axioms finiteSiteReflection_haar_preserving
+#print axioms finiteSiteWilsonMeasure_reflection_preserving
+end
+end AxiomWilsonStationaryCandidate
+
+/-! Site raw coordinates split into fixed spatial boundary and disjoint
+positive/negative interiors, with the actual normalized Haar reference. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory TopologicalSpace MassGapArchive.ConstructedDomain
+open scoped ENNReal
+local instance : CompactSpace SU2 := su2_compactSpace
+local instance : IsTopologicalGroup SU2 := su2_topological_group
+local instance : SecondCountableTopology Mat2 :=
+  inferInstanceAs (SecondCountableTopology (Fin 2 → Fin 2 → ℂ))
+local instance : SecondCountableTopology SU2 :=
+  Topology.IsInducing.subtypeVal.secondCountableTopology
+noncomputable section
+local instance : MeasurableSpace SU2 := borel SU2
+local instance : BorelSpace SU2 := ⟨rfl⟩
+local instance : IsProbabilityMeasure su2NormalizedHaar := ⟨su2NormalizedHaar_univ⟩
+abbrev FiniteSiteFixedIndex (k : Fin 3 → Nat) (t : Nat) :=
+  {l : FiniteRawLink k t // finiteSiteLinkSide k t l = .fixed}
+abbrev FiniteSiteInteriorIndex (k : Fin 3 → Nat) (t : Nat) :=
+  {l : FiniteRawLink k t // finiteSiteLinkSide k t l ≠ .fixed}
+abbrev FiniteSitePositiveIndex (k : Fin 3 → Nat) (t : Nat) :=
+  {l : FiniteSiteInteriorIndex k t // finiteSiteLinkSide k t l.1 = .positive}
+abbrev FiniteSiteNegativeIndex (k : Fin 3 → Nat) (t : Nat) :=
+  {l : FiniteSiteInteriorIndex k t // finiteSiteLinkSide k t l.1 ≠ .positive}
+theorem finiteSiteNegativeIndex_side (k : Fin 3 → Nat) (t : Nat) (l : FiniteSiteNegativeIndex k t) :
+    finiteSiteLinkSide k t l.1.1 = .negative := by
+  have hn := l.2
+  have hf := l.1.2
+  cases h : finiteSiteLinkSide k t l.1.1 <;> simp_all
+
+/-- Two actual dependent pi-subtype equivalences, no probabilistic assumption. -/
+def finiteSiteCoordinates (k : Fin 3 → Nat) (t : Nat) :
+    (FiniteRawLink k t → SU2) ≃ᵐ
+      ((FiniteSiteFixedIndex k t → SU2) ×
+        ((FiniteSitePositiveIndex k t → SU2) × (FiniteSiteNegativeIndex k t → SU2))) :=
+  (MeasurableEquiv.piEquivPiSubtypeProd (fun _ : FiniteRawLink k t => SU2)
+    (fun l => finiteSiteLinkSide k t l = .fixed)).trans
+      ((MeasurableEquiv.refl _).prodCongr
+        (MeasurableEquiv.piEquivPiSubtypeProd (fun _ : FiniteSiteInteriorIndex k t => SU2)
+          (fun l => finiteSiteLinkSide k t l.1 = .positive)))
+
+theorem finiteSiteCoordinates_fixed_apply (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → SU2) (l : FiniteSiteFixedIndex k t) :
+    (finiteSiteCoordinates k t u).1 l = u l.1 := rfl
+theorem finiteSiteCoordinates_positive_apply (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → SU2) (l : FiniteSitePositiveIndex k t) :
+    (finiteSiteCoordinates k t u).2.1 l = u l.1.1 := rfl
+theorem finiteSiteCoordinates_negative_apply (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → SU2) (l : FiniteSiteNegativeIndex k t) :
+    (finiteSiteCoordinates k t u).2.2 l = u l.1.1 := rfl
+
+/-- Exact actual product Haar in fixed × (positive × negative) coordinates. -/
+theorem finiteSiteCoordinates_haar_preserving (k : Fin 3 → Nat) (t : Nat) :
+    MeasurePreserving (finiteSiteCoordinates k t) (finiteProductHaar k t)
+      ((Measure.pi (fun _ : FiniteSiteFixedIndex k t => su2NormalizedHaar)).prod
+        ((Measure.pi (fun _ : FiniteSitePositiveIndex k t => su2NormalizedHaar)).prod
+          (Measure.pi (fun _ : FiniteSiteNegativeIndex k t => su2NormalizedHaar)))) := by
+  have h1 := measurePreserving_piEquivPiSubtypeProd (α := fun _ : FiniteRawLink k t => SU2)
+    (fun _ => su2NormalizedHaar) (fun l => finiteSiteLinkSide k t l = .fixed)
+  have h2 := measurePreserving_piEquivPiSubtypeProd (α := fun _ : FiniteSiteInteriorIndex k t => SU2)
+    (fun _ => su2NormalizedHaar) (fun l => finiteSiteLinkSide k t l.1 = .positive)
+  exact ((MeasurePreserving.id (Measure.pi (fun _ : FiniteSiteFixedIndex k t => su2NormalizedHaar))).prod h2).comp h1
+#print axioms finiteSiteNegativeIndex_side
+#print axioms finiteSiteCoordinates_fixed_apply
+#print axioms finiteSiteCoordinates_positive_apply
+#print axioms finiteSiteCoordinates_negative_apply
+#print axioms finiteSiteCoordinates_haar_preserving
+end
+end AxiomWilsonStationaryCandidate
+
+
+namespace AxiomWilsonStationaryCandidate
+open MassGapArchive.ConstructedDomain
+set_option maxHeartbeats 100000 in
+set_option profiler true in
+theorem finiteSitePositiveIndex_side (k : Fin 3 → Nat) (t : Nat) (l : FiniteSitePositiveIndex k t) : finiteSiteLinkSide k t l.1.1 = .positive := by
+  grind
+#print axioms finiteSitePositiveIndex_side
+end AxiomWilsonStationaryCandidate
+
 #massgapAuditAll
