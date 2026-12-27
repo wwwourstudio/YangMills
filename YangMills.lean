@@ -8419,4 +8419,321 @@ theorem finiteSiteWilsonWeight_reflect (k : Fin 3 → Nat) (t : Nat) (β : ℝ)
 #print axioms finiteSiteWilsonWeight_reflect
 end MassGapArchive.ConstructedDomain
 
+
+
+/-! FIN-C03.RP03.site.links. Actual finite site-plane fixed/positive/negative
+raw-link classification; temporal links are assigned by starting slice. -/
+namespace MassGapArchive.ConstructedDomain
+def finiteSiteHalfPeriod (t : Nat) : Nat := 2 ^ (t + 1)
+theorem finiteTimePeriod_eq_two_half (t : Nat) :
+    finiteTimePeriod t = 2 * finiteSiteHalfPeriod t := by
+  unfold finiteTimePeriod finiteSiteHalfPeriod
+  rw [Nat.pow_succ]
+  exact Nat.mul_comm _ _
+theorem finiteSiteHalfPeriod_pos (t : Nat) : 0 < finiteSiteHalfPeriod t := by
+  exact Nat.pow_pos (by decide)
+inductive FiniteSiteLinkSide where
+  | fixed | positive | negative
+  deriving DecidableEq
+def FiniteSiteLinkSide.mirror : FiniteSiteLinkSide → FiniteSiteLinkSide
+  | .fixed => .fixed
+  | .positive => .negative
+  | .negative => .positive
+def finiteSiteLinkSide (k : Fin 3 → Nat) (t : Nat) (l : FiniteRawLink k t) :
+    FiniteSiteLinkSide :=
+  let j := l.1.1.val
+  let m := finiteSiteHalfPeriod t
+  match l.2 with
+  | .inl _ => if j = 0 ∨ j = m then .fixed else if j < m then .positive else .negative
+  | .inr _ => if j < m then .positive else .negative
+
+/-- The fixed spatial slices are exactly the zero and midpoint time slices. -/
+theorem finiteSiteLinkSide_fixed_iff (k : Fin 3 → Nat) (t : Nat) (l : FiniteRawLink k t) :
+    finiteSiteLinkSide k t l = .fixed ↔
+      (∃ i : Fin 3, l.2 = .inl i) ∧
+      (l.1.1.val = 0 ∨ l.1.1.val = finiteSiteHalfPeriod t) := by
+  rcases l with ⟨⟨time, space⟩, d⟩
+  cases d with
+  | inl i =>
+      simp only [finiteSiteLinkSide, Sum.inl.injEq]
+      split_ifs <;> simp_all
+  | inr v =>
+      simp only [finiteSiteLinkSide, Sum.inr_ne_inl, exists_false, false_and]
+      split_ifs <;> simp
+/-- Site reflection fixes each fixed raw edge and exchanges interior halves. -/
+theorem finiteSiteLinkSide_reflect (k : Fin 3 → Nat) (t : Nat) (l : FiniteRawLink k t) :
+    finiteSiteLinkSide k t (finiteReflectRawLink k t (finiteTimeReflectSite t) l) =
+      (finiteSiteLinkSide k t l).mirror := by
+  rcases l with ⟨⟨time, space⟩, d⟩
+  have htime := time.isLt
+  have hm := finiteSiteHalfPeriod_pos t
+  have hN := finiteTimePeriod_eq_two_half t
+  cases d with
+  | inl i =>
+      simp only [finiteSiteLinkSide, finiteReflectRawLink, finiteReflectOrigin,
+        finiteTimeReflectSite_val]
+      split_ifs <;> first | rfl | omega
+  | inr v =>
+      simp only [finiteSiteLinkSide, finiteReflectRawLink, finiteReflectOrigin,
+        finiteNext, finiteTimeReflectSite_val, finiteTimeNext_val_cases]
+      split_ifs <;> first | rfl | contradiction | omega
+#print axioms finiteTimePeriod_eq_two_half
+#print axioms finiteSiteHalfPeriod_pos
+#print axioms finiteSiteLinkSide_fixed_iff
+#print axioms finiteSiteLinkSide_reflect
+end MassGapArchive.ConstructedDomain
+
+/-! Site half plaquette geometry: canonical mixed plaquettes touch only
+the half containing their temporal edges and optionally fixed endpoints. -/
+namespace MassGapArchive.ConstructedDomain
+def finiteSitePlaquetteSide (k : Fin 3 → Nat) (t : Nat)
+    (x : FiniteOrigin k t) (e : FiniteDirection) : FiniteSiteLinkSide :=
+  finiteSiteLinkSide k t (x,e)
+def finiteSitePlaquetteAnchor (k : Fin 3 → Nat) (t : Nat)
+    (x : FiniteOrigin k t) (e : FiniteDirection) : FiniteOrigin k t :=
+  (finiteReflectRawLink k t (finiteTimeReflectSite t) (x,e)).1
+theorem finiteSitePlaquetteAnchor_reflectSide (k : Fin 3 → Nat) (t : Nat)
+    (x : FiniteOrigin k t) (e : FiniteDirection) :
+    finiteSitePlaquetteSide k t (finiteSitePlaquetteAnchor k t x e) e =
+      (finiteSitePlaquetteSide k t x e).mirror := by
+  have hs := finiteSiteLinkSide_reflect k t (x,e)
+  cases e <;> exact hs
+
+theorem finiteTimeNext_site_pos_upper (t : Nat) (j : FiniteTime t)
+    (h : j.val < finiteSiteHalfPeriod t) :
+    (finiteTimeNext t j).val ≤ finiteSiteHalfPeriod t := by
+  have hm := finiteSiteHalfPeriod_pos t
+  have hN := finiteTimePeriod_eq_two_half t
+  rw [finiteTimeNext_val_cases]
+  split_ifs <;> omega
+theorem finiteTimeNext_site_neg_endpoint (t : Nat) (j : FiniteTime t)
+    (h : finiteSiteHalfPeriod t ≤ j.val) :
+    (finiteTimeNext t j).val = 0 ∨ finiteSiteHalfPeriod t < (finiteTimeNext t j).val := by
+  rw [finiteTimeNext_val_cases]
+  split_ifs <;> omega
+
+/-- Both spatial endpoints of a mixed temporal plaquette belong to its
+temporal start half or the fixed spatial boundary. -/
+theorem finiteSiteSpatialEndpoint_side (k : Fin 3 → Nat) (t : Nat)
+    (x : FiniteOrigin k t) (i : Fin 3) (v : Unit) :
+    (finiteSiteLinkSide k t (x,.inl i) = finiteSiteLinkSide k t (x,.inr v) ∨
+       finiteSiteLinkSide k t (x,.inl i) = .fixed) ∧
+    (finiteSiteLinkSide k t (finiteNext k t x (.inr v),.inl i) =
+      finiteSiteLinkSide k t (x,.inr v) ∨
+       finiteSiteLinkSide k t (finiteNext k t x (.inr v),.inl i) = .fixed) := by
+  rcases x with ⟨j,z⟩
+  by_cases hp : j.val < finiteSiteHalfPeriod t
+  · have hn := finiteTimeNext_site_pos_upper t j hp
+    constructor
+    · by_cases hf : j.val = 0 ∨ j.val = finiteSiteHalfPeriod t
+      · exact Or.inr (by simp [finiteSiteLinkSide, hf])
+      · exact Or.inl (by simp [finiteSiteLinkSide, hf, hp])
+    · by_cases hf : (finiteTimeNext t j).val = 0 ∨ (finiteTimeNext t j).val = finiteSiteHalfPeriod t
+      · exact Or.inr (by simp [finiteSiteLinkSide, finiteNext, hf])
+      · have hnlt : (finiteTimeNext t j).val < finiteSiteHalfPeriod t :=
+          Nat.lt_of_le_of_ne hn (fun he => hf (Or.inr he))
+        exact Or.inl (by simp [finiteSiteLinkSide, finiteNext, hf, hp, hnlt])
+  · have hn := finiteTimeNext_site_neg_endpoint t j (Nat.le_of_not_gt hp)
+    constructor
+    · by_cases hf : j.val = 0 ∨ j.val = finiteSiteHalfPeriod t
+      · exact Or.inr (by simp [finiteSiteLinkSide, hf])
+      · exact Or.inl (by simp [finiteSiteLinkSide, hf, hp])
+    · by_cases hf : (finiteTimeNext t j).val = 0 ∨ (finiteTimeNext t j).val = finiteSiteHalfPeriod t
+      · exact Or.inr (by simp [finiteSiteLinkSide, finiteNext, hf])
+      · have hnlt : ¬ (finiteTimeNext t j).val < finiteSiteHalfPeriod t := by
+          rcases hn with hz | hn
+          · exact False.elim (hf (Or.inl hz))
+          · exact Nat.not_lt_of_ge (Nat.le_of_lt hn)
+        exact Or.inl (by simp [finiteSiteLinkSide, finiteNext, hf, hp, hnlt])
+#print axioms finiteSitePlaquetteAnchor_reflectSide
+#print axioms finiteTimeNext_site_pos_upper
+#print axioms finiteTimeNext_site_neg_endpoint
+#print axioms finiteSiteSpatialEndpoint_side
+end MassGapArchive.ConstructedDomain
+namespace MassGapArchive.ConstructedDomain
+theorem finiteSiteRawLink_fixed_of_side (k : Fin 3 → Nat) (t : Nat)
+    (l : FiniteRawLink k t) (h : finiteSiteLinkSide k t l = .fixed) :
+    finiteReflectRawLink k t (finiteTimeReflectSite t) l = l := by
+  obtain ⟨⟨i, hi⟩, ht⟩ := (finiteSiteLinkSide_fixed_iff k t l).mp h
+  rcases l with ⟨⟨j,z⟩,d⟩
+  dsimp at hi ht
+  subst d
+  have hN := finiteTimePeriod_eq_two_half t
+  have hj : finiteTimeReflectSite t j = j := by
+    apply Fin.ext
+    rw [finiteTimeReflectSite_val]
+    split_ifs <;> omega
+  simp [finiteReflectRawLink, finiteReflectOrigin, hj]
+/-- For each canonical increasing-direction plaquette, every signed raw edge
+belongs to its assigned side or to the shared fixed boundary. -/
+theorem finiteSitePlaquette_supported (k : Fin 3 → Nat) (t : Nat)
+    (x : FiniteOrigin k t) (d e : FiniteDirection)
+    (h : finiteDirectionRank d < finiteDirectionRank e)
+    (l : FiniteSignedLink k t)
+    (hl : l ∈ finitePlaquette k t x d e (fun he => (Nat.ne_of_lt h) (congrArg finiteDirectionRank he))) :
+    finiteSiteLinkSide k t l.1 = finiteSitePlaquetteSide k t x e ∨
+      finiteSiteLinkSide k t l.1 = .fixed := by
+  cases d with
+  | inl i =>
+    cases e with
+    | inl j =>
+      rcases x with ⟨time,space⟩
+      simp [finitePlaquette] at hl
+      rcases hl with h1|h2|h3|h4 <;> subst l <;> exact Or.inl rfl
+    | inr v =>
+      have hs := finiteSiteSpatialEndpoint_side k t x i v
+      rcases x with ⟨time,space⟩
+      simp [finitePlaquette] at hl
+      rcases hl with h1|h2|h3|h4 <;> subst l
+      · exact hs.1
+      · exact Or.inl rfl
+      · exact hs.2
+      · exact Or.inl rfl
+  | inr v =>
+    cases e with
+    | inl j =>
+      have hj := j.isLt
+      simp only [finiteDirectionRank] at h
+      omega
+    | inr w =>
+      simp only [finiteDirectionRank] at h
+      omega
+#print axioms finiteSiteRawLink_fixed_of_side
+#print axioms finiteSitePlaquette_supported
+end MassGapArchive.ConstructedDomain
+
+/-! FIN-C03.RP03.site.action: exact finite Wilson action split
+by actual raw plaquette side. -/
+namespace MassGapArchive.ConstructedDomain
+theorem finiteSitePlaquetteAnchor_involutive (k : Fin 3 → Nat) (t : Nat)
+    (e : FiniteDirection) : Function.Involutive (fun x => finiteSitePlaquetteAnchor k t x e) := by
+  cases e with
+  | inl i => exact finiteReflectOrigin_involutive k t _ (finiteTimeReflectSite_involutive t)
+  | inr v =>
+      exact finiteReflectMixedAnchor_involutive k t _ (finiteTimeReflectSite_involutive t) (finiteTimeReflectSite_reverse_next t) v
+theorem finitePlaquetteDefect_site_reanchor (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) (x : FiniteOrigin k t)
+    (d e : FiniteDirection) (h : finiteDirectionRank d < finiteDirectionRank e) :
+    finitePlaquetteDefect k t (finiteReflectConfiguration k t (finiteTimeReflectSite t) u) x d e
+      (fun he => (Nat.ne_of_lt h) (congrArg finiteDirectionRank he)) =
+    finitePlaquetteDefect k t u (finiteSitePlaquetteAnchor k t x e) d e
+      (fun he => (Nat.ne_of_lt h) (congrArg finiteDirectionRank he)) := by
+  cases d with
+  | inl i =>
+    cases e with
+    | inl j => exact finitePlaquetteDefect_reflect_spatial k t _ u x i j _
+    | inr v => exact finitePlaquetteDefect_reflect_mixed k t _ (finiteTimeReflectSite_reverse_next t) u x i v _
+  | inr v =>
+    cases e with
+    | inl j =>
+      have hj := j.isLt
+      simp only [finiteDirectionRank] at h
+      omega
+    | inr w =>
+      simp only [finiteDirectionRank] at h
+      omega
+noncomputable def finiteSiteActionPart (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) (s : FiniteSiteLinkSide) : ℝ :=
+  ∑ x : FiniteOrigin k t, ∑ d : FiniteDirection, ∑ e : FiniteDirection,
+    if h : finiteDirectionRank d < finiteDirectionRank e then
+      if finiteSitePlaquetteSide k t x e = s then
+        finitePlaquetteDefect k t u x d e
+          (fun he => (Nat.ne_of_lt h) (congrArg finiteDirectionRank he))
+      else 0
+    else 0
+
+theorem finiteWilsonAction_site_three_parts (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) :
+    finiteWilsonAction k t u =
+      finiteSiteActionPart k t u .fixed + finiteSiteActionPart k t u .positive +
+        finiteSiteActionPart k t u .negative := by
+  unfold finiteWilsonAction finiteSiteActionPart
+  simp only [← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl (fun x _ => Finset.sum_congr rfl (fun d _ =>
+      Finset.sum_congr rfl (fun e _ => ?_)))
+  by_cases h : finiteDirectionRank d < finiteDirectionRank e
+  · simp only [dite_eq_left h]
+    cases hs : finiteSitePlaquetteSide k t x e <;> simp
+  · simp only [dite_eq_right h, add_zero]
+
+theorem finiteSiteActionPart_reflect (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) (s : FiniteSiteLinkSide) :
+    finiteSiteActionPart k t (finiteReflectConfiguration k t (finiteTimeReflectSite t) u) s =
+      finiteSiteActionPart k t u s.mirror := by
+  unfold finiteSiteActionPart
+  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)]
+  symm
+  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)]
+  symm
+  apply Finset.sum_congr rfl
+  intro d _
+  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)]
+  symm
+  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)]
+  symm
+  apply Finset.sum_congr rfl
+  intro e _
+  apply Fintype.sum_bijective _ (finiteSitePlaquetteAnchor_involutive k t e).bijective
+  intro x
+  by_cases h : finiteDirectionRank d < finiteDirectionRank e
+  · simp only [dite_eq_left h, finitePlaquetteDefect_site_reanchor k t u x d e h,
+      finiteSitePlaquetteAnchor_reflectSide]
+    cases s <;> cases hs : finiteSitePlaquetteSide k t x e <;> simp [FiniteSiteLinkSide.mirror]
+  · simp only [dite_eq_right h]
+
+theorem finiteWilsonAction_site_split (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) :
+    finiteWilsonAction k t u =
+      finiteSiteActionPart k t u .fixed + finiteSiteActionPart k t u .positive +
+        finiteSiteActionPart k t (finiteReflectConfiguration k t (finiteTimeReflectSite t) u) .positive := by
+  rw [finiteSiteActionPart_reflect]
+  exact finiteWilsonAction_site_three_parts k t u
+#print axioms finiteSitePlaquetteAnchor_involutive
+#print axioms finitePlaquetteDefect_site_reanchor
+#print axioms finiteWilsonAction_site_three_parts
+#print axioms finiteSiteActionPart_reflect
+#print axioms finiteWilsonAction_site_split
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+/-- A finite plaquette defect depends only on its four actual raw links. -/
+theorem finitePlaquetteDefect_congr_raw (k : Fin 3 → Nat) (t : Nat)
+    (u v : FiniteRawLink k t → FiniteGaugeGroup) (x : FiniteOrigin k t)
+    (d e : FiniteDirection) (h : d ≠ e)
+    (huv : ∀ l : FiniteSignedLink k t, l ∈ finitePlaquette k t x d e h → u l.1 = v l.1) :
+    finitePlaquetteDefect k t u x d e h = finitePlaquetteDefect k t v x d e h := by
+  have h1 : u (x,d) = v (x,d) :=
+    huv ((x,d),true) (by simp [finitePlaquette])
+  have h2 : u (finiteNext k t x d,e) = v (finiteNext k t x d,e) :=
+    huv ((finiteNext k t x d,e),true) (by simp [finitePlaquette])
+  have h3 : u (finiteNext k t x e,d) = v (finiteNext k t x e,d) :=
+    huv ((finiteNext k t x e,d),false) (by simp [finitePlaquette])
+  have h4 : u (x,e) = v (x,e) :=
+    huv ((x,e),false) (by simp [finitePlaquette])
+  simp [finitePlaquetteDefect, finitePlaquetteHolonomy, finitePlaquette, h1, h2, h3, h4]
+
+/-- Holding the fixed coordinates and the named interior half constant makes
+its exact action component independent of every other raw link. -/
+theorem finiteSiteActionPart_supported (k : Fin 3 → Nat) (t : Nat)
+    (u v : FiniteRawLink k t → FiniteGaugeGroup) (s : FiniteSiteLinkSide)
+    (huv : ∀ l, finiteSiteLinkSide k t l = s ∨ finiteSiteLinkSide k t l = .fixed → u l = v l) :
+    finiteSiteActionPart k t u s = finiteSiteActionPart k t v s := by
+  unfold finiteSiteActionPart
+  refine Finset.sum_congr rfl (fun x _ => Finset.sum_congr rfl (fun d _ =>
+      Finset.sum_congr rfl (fun e _ => ?_)))
+  by_cases h : finiteDirectionRank d < finiteDirectionRank e
+  · simp only [dite_eq_left h]
+    by_cases hs : finiteSitePlaquetteSide k t x e = s
+    · simp only [ite_eq_left hs]
+      apply finitePlaquetteDefect_congr_raw
+      intro l hl
+      apply huv
+      rw [← hs]
+      exact finiteSitePlaquette_supported k t x d e h l hl
+    · simp only [ite_eq_right hs]
+  · simp only [dite_eq_right h]
+#print axioms finitePlaquetteDefect_congr_raw
+#print axioms finiteSiteActionPart_supported
+end MassGapArchive.ConstructedDomain
+
 #massgapAuditAll
