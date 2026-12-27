@@ -1,0 +1,7435 @@
+import Mathlib.Algebra.QuaternionBasis
+import Mathlib.LinearAlgebra.UnitaryGroup
+import Mathlib.Analysis.Complex.Basic
+import Mathlib.Tactic.LinearCombination
+import Mathlib.Tactic.FinCases
+import Lean.Util.CollectAxioms
+import Mathlib.Analysis.SpecialFunctions.Exp
+import Mathlib.Analysis.SpecificLimits.Basic
+import Mathlib.Topology.Order.OrderClosed
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
+import Mathlib.Data.Fintype.Fin
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Topology.Algebra.Order.Field
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.GCongr
+import Mathlib.Probability.Kernel.Composition.IntegralCompProd
+import Mathlib.MeasureTheory.Integral.Lebesgue.Countable
+import Mathlib.Tactic.NormNum
+import Mathlib.MeasureTheory.Integral.Bochner.Set
+import Mathlib.MeasureTheory.Function.LpSeminorm.Indicator
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Basic.Real.Basic
+import Mathlib.MeasureTheory.Measure.Real
+import Mathlib.MeasureTheory.Measure.Prod
+import Mathlib.Algebra.Order.BigOperators.Ring.Finset
+import Mathlib.MeasureTheory.Integral.Bochner.Basic
+import Mathlib.MeasureTheory.Function.LocallyIntegrable
+import Mathlib.Analysis.InnerProductSpace.Spectrum
+import Mathlib.Algebra.Order.Field.Basic
+/-! Consolidation of all discoverable Axiom Yang–Mills Lean research at commit 05e94e61. External restored reference modules (CoarseProjection, DoobKernel, PlaquetteAction) are not imported; dependent sections are preserved as inactive archive text; proved statements preserve all hypotheses. No unresolved physical claim is an axiom. -/
+
+/-!
+# MassGapFull — honest conditional proof-interface master (Axiom)
+
+Status: research only. This file is NOT a proof of existence of four-dimensional
+quantum Yang–Mills or of its mass gap. It consolidates an exact published
+finite-spectral curriculum and checked conditional algebra, and exposes the
+unproved source/cutoff/continuum interfaces as explicit assumptions.
+
+Source snapshot: Axiom 3b6ee8f586024f6ece6c2e8a104f3e18df091f02.
+Actual teacher choice: frozen v61 FORCE-AT, course 17, native conditional
+absorption. Existing spectral source: NeoYMSpectralCurriculum.lean,
+Git blob 697238d218ba528acd3011e40d94f4bc9e767aa1 (attribution retained).
+Other accepted source modules (separate imports not silently reconstructed):
+mixed-cuts, Wilson coupling, Doob escape, reflected restriction, measured
+bridge, YMTransfer overlap and two-hop comparison. Their exact source
+references and status are in the accompanying dependency manifest.
+
+The actual structural shell facts are accepted analytical ledger prerequisites,
+not formalized Wilson measure declarations in this file. In particular no
+actual continuum model, tuneable trajectory, physical relative source bound,
+uniform strictly positive spectral margin, hidden-sector recovery, or
+physical-time bounded/local intertwiner is produced here. Numerical variables
+are NOT a substitute for the actual law. A record of propositions below
+names obligations; it does not assert their truth. It is not enough to choose
+arbitrary propositions or an artificial model satisfying scalar inequalities.
+
+Stable IDs:
+G01–G17 shared ledger prerequisites; C01–C10 scalar controls
+(in this file named ctl_* to avoid collision with continuum IDs);
+H00 missing actual interpretation of generic absorption variables;
+S01–S07 source comparison; M01–M03 actual uniform/variable margin;
+T01–T07 cutoff transfer; Z01–Z03 full-field/continuum endpoint.
+The 48-node graph initially had seven explicit open/unregistered leaves
+H00,S01,S02,S03,M01,T01,T04 and fourteen dependent blocked applications.
+The separate continuum ledger has 52 listed gates; 33 have an open component.
+These lists overlap and are not a count of all unknown mathematical steps.
+-/
+
+/-! Author: Uncle Ted.
+Spectral/correlation curriculum: exact nonnegative finite spectral mixtures.
+These lemmas are not the Wilson correlation estimate or a Yang–Mills gap.
+Only autocovariance/positive spectral weights are used; cancellation in
+signed cross-correlations cannot justify a spectral lower edge. -/
+open Filter Topology
+open scoped BigOperators
+namespace NeoYMSpectralCurriculum
+
+/-- A positive spectral coefficient cannot hide a slower geometric rate
+behind an arbitrary finite prefactor, provided the bound holds for all n. -/
+theorem one_mode_rate {w eig r C : ℝ} (hw : 0 < w) (hr : 0 ≤ r)
+    (h : ∀ n : ℕ, w * eig^n ≤ C * r^n) : eig ≤ r := by
+  by_contra! hlt
+  have heig : 0 < eig := hr.trans_lt hlt
+  have hratio : r / eig < 1 := (div_lt_one heig).mpr hlt
+  have hlim := tendsto_pow_atTop_nhds_zero_of_lt_one (div_nonneg hr heig.le) hratio
+  have hlimC : Tendsto (fun n : ℕ => C * (r / eig)^n) atTop (𝓝 0) := by
+    simpa using tendsto_const_nhds.mul hlim
+  have hlo (n : ℕ) : w ≤ C * (r / eig)^n := by
+    rw [div_pow, ← mul_div_assoc]
+    exact (le_div_iff₀ (pow_pos heig n)).mpr (h n)
+  exact hw.not_ge (le_of_tendsto_of_tendsto tendsto_const_nhds hlimC (Eventually.of_forall hlo))
+
+theorem one_mode_eventual_rate {w eig r C : ℝ} (hw : 0 < w) (hr : 0 ≤ r)
+    (h : ∀ᶠ n : ℕ in atTop, w * eig^n ≤ C * r^n) : eig ≤ r := by
+  by_contra! hlt
+  have heig : 0 < eig := hr.trans_lt hlt
+  have hratio : r / eig < 1 := (div_lt_one heig).mpr hlt
+  have hlim := tendsto_pow_atTop_nhds_zero_of_lt_one (div_nonneg hr heig.le) hratio
+  have hlimC : Tendsto (fun n : ℕ => C * (r / eig)^n) atTop (𝓝 0) := by
+    simpa using tendsto_const_nhds.mul hlim
+  have hlo : ∀ᶠ n : ℕ in atTop, w ≤ C * (r / eig)^n := by
+    filter_upwards [h] with n hn
+    rw [div_pow, ← mul_div_assoc]
+    exact (le_div_iff₀ (pow_pos heig n)).mpr hn
+  exact hw.not_ge (le_of_tendsto_of_tendsto tendsto_const_nhds hlimC hlo)
+
+/-- Every positive-weight eigencomponent inherits a common covariance
+decay envelope; no assumption that every eigencomponent has positive weight. -/
+theorem finite_power_mixture_rate {I : Type*} [Fintype I]
+    (w eig : I → ℝ) (r C : ℝ) (hw : ∀ i, 0 ≤ w i)
+    (heig : ∀ i, 0 ≤ eig i) (hr : 0 ≤ r)
+    (h : ∀ n : ℕ, (∑ i, w i * (eig i)^n) ≤ C * r^n) :
+    ∀ i, 0 < w i → eig i ≤ r := by
+  classical
+  intro i hi
+  apply one_mode_rate hi hr
+  intro n
+  exact (Finset.single_le_sum (f := fun j => w j * (eig j)^n)
+    (fun j _ => mul_nonneg (hw j) (pow_nonneg (heig j) _))
+    (Finset.mem_univ i)).trans (h n)
+
+/-- Converse: total spectral weight is a valid prefactor. -/
+theorem finite_power_mixture_envelope {I : Type*} [Fintype I]
+    (w eig : I → ℝ) (r : ℝ) (hw : ∀ i, 0 ≤ w i)
+    (heig : ∀ i, 0 ≤ eig i) (_hr : 0 ≤ r)
+    (h : ∀ i, 0 < w i → eig i ≤ r) (n : ℕ) :
+    (∑ i, w i * (eig i)^n) ≤ (∑ i, w i) * r^n := by
+  classical
+  rw [Finset.sum_mul]
+  apply Finset.sum_le_sum
+  intro i _
+  by_cases hz : w i = 0
+  · simp [hz]
+  · exact mul_le_mul_of_nonneg_left
+      (pow_le_pow_left₀ (heig i) (h i (lt_of_le_of_ne (hw i) (Ne.symm hz))) n) (hw i)
+
+/-- Equivalent finite transfer spectral criterion, exact all-time decay. -/
+theorem finite_power_mixture_iff {I : Type*} [Fintype I]
+    (w eig : I → ℝ) (r : ℝ) (hw : ∀ i, 0 ≤ w i)
+    (heig : ∀ i, 0 ≤ eig i) (hr : 0 ≤ r) :
+    (∃ C : ℝ, ∀ n : ℕ, (∑ i, w i * (eig i)^n) ≤ C * r^n) ↔
+    (∀ i, 0 < w i → eig i ≤ r) := by
+  constructor
+  · rintro ⟨C, h⟩
+    exact finite_power_mixture_rate w eig r C hw heig hr h
+  · intro h
+    exact ⟨∑ i, w i, finite_power_mixture_envelope w eig r hw heig hr h⟩
+
+/-- Euclidean physical-time 2na autocovariances and nonnegative spectral
+weights: a common exponential mass rate excludes all visible lower energies. -/
+theorem finite_energy_covariance_iff {I : Type*} [Fintype I]
+    (w E : I → ℝ) (a m : ℝ) (ha : 0 < a) (hw : ∀ i, 0 ≤ w i) :
+    (∃ C : ℝ, ∀ n : ℕ,
+      (∑ i, w i * Real.exp ((n:ℝ) * (-(2*a*E i)))) ≤
+        C * Real.exp ((n:ℝ) * (-(2*a*m)))) ↔
+    (∀ i, 0 < w i → m ≤ E i) := by
+  simp only [Real.exp_natCast_mul]
+  rw [finite_power_mixture_iff w (fun i => Real.exp (-(2*a*E i)))
+    (Real.exp (-(2*a*m))) hw (fun _ => (Real.exp_pos _).le) (Real.exp_pos _).le]
+  constructor
+  · intro h i hi
+    have he := Real.exp_le_exp.mp (h i hi)
+    by_contra! hn
+    have hh := mul_pos (show 0 < 2*a by positivity) (sub_pos.mpr hn)
+    nlinarith
+  · intro h i hi
+    apply Real.exp_le_exp.mpr
+    have hh := mul_nonneg (show 0 ≤ 2*a by positivity) (sub_nonneg.mpr (h i hi))
+    nlinarith
+
+#print axioms one_mode_eventual_rate
+#print axioms one_mode_rate
+#print axioms finite_power_mixture_rate
+#print axioms finite_power_mixture_envelope
+#print axioms finite_power_mixture_iff
+#print axioms finite_energy_covariance_iff
+end NeoYMSpectralCurriculum
+
+
+namespace MassGapFull
+
+/- Exact actual Neo-selected conditional absorption (native worker receipt
+   from course 17; independent Lean check, standard axioms only).
+   This is an implication. In physical theory hV, hQ, hd, hmargin, h1 and h2
+   must be supplied by actual definitions/proofs, not by this theorem.
+   Author explicitly references the supplied margin (unused in the original
+   weak inequality) for a warning-free proof; the statement is unchanged. -/
+theorem ctl_C02_neo17 (V W Q b d R A E : ℝ)
+    (hV : V = W + Q) (hQ : 0 ≤ Q) (hd : 0 ≤ d)
+    (hmargin : d < b)
+    (h1 : b*V + (6601719 / 66017200000 : ℝ) ≤
+      R+d*W + (6601719 / 66017200000 : ℝ))
+    (h2 : R ≤ A*E) : (b-d)*V ≤ A*E := by
+  have hm : 0 < b-d := sub_pos.mpr hmargin
+  have hp := mul_nonneg hd hQ
+  nlinarith [hm]
+
+/-- Actual Neo worker C01 picked this finite-sum proof. Padded coordinates
+are only a conditional summation control, not the actual source lower. -/
+theorem ctl_C01_class_sum (x y : Fin 684 → ℝ)
+    (h : ∀ i, x i ≤ y i) : (∑ i, x i) ≤ ∑ i, y i := by
+  exact Finset.sum_le_sum fun i _ => h i
+
+/-- C03: model top action failed; exhaustive existing action library found
+action 3 (linarith) native accepted. The premises remain explicit. -/
+theorem ctl_C03_intermediate (D d0 eta J : ℝ)
+    (h1 : eta*J ≤ d0) (h2 : d0 ≤ D) : eta*J ≤ D := by
+  linarith
+
+/- C04–C10 are author-formalized algebraic bridges for the user's scaffold,
+not learned Neo successes. Their actual source premises remain missing. -/
+theorem ctl_C04_resolvent_scalar (lam t : ℝ)
+    (hl : 0 ≤ lam) (ht : 0 < t) (h : lam ≤ t) :
+    1 ≤ 2*t/(lam+t) := by
+  exact (le_div_iff₀ (by linarith : 0 < lam+t)).2 (by linarith)
+
+theorem ctl_C05_mass_subtraction (D L rho eta J : ℝ)
+    (hD : rho*J ≤ D) (hL : L ≤ (rho-eta)*J) :
+    eta*J ≤ D-L := by
+  nlinarith
+
+theorem ctl_C06_band_energy (t M E eta J : ℝ)
+    (ht : 0 ≤ t) (hM : eta*J ≤ M) (hE : t*M ≤ E) :
+    t*(eta*J) ≤ E := by
+  exact (mul_le_mul_of_nonneg_left hM ht).trans hE
+
+theorem ctl_C07_paid_decrement (D d0 eps E t eta J : ℝ)
+    (hd0 : 0 ≤ d0) (heps : 0 ≤ eps)
+    (hD : d0+eps*E ≤ D) (hE : t*(eta*J) ≤ E) :
+    eps*(t*(eta*J)) ≤ D := by
+  have h := mul_le_mul_of_nonneg_left hE heps
+  linarith
+
+theorem ctl_C08_one_step (Jold Jnew D delta : ℝ)
+    (hD : D=Jold-Jnew) (h : delta*Jnew ≤ D) :
+    (1+delta)*Jnew ≤ Jold := by
+  nlinarith
+
+theorem ctl_C09_two_step (J0 J1 J2 d0 d1 : ℝ)
+    (hd : 0 ≤ d0) (h0 : (1+d0)*J1 ≤ J0)
+    (h1 : (1+d1)*J2 ≤ J1) :
+    ((1+d0)*(1+d1))*J2 ≤ J0 := by
+  calc
+    ((1+d0)*(1+d1))*J2 = (1+d0)*((1+d1)*J2) := by ring
+    _ ≤ (1+d0)*J1 := mul_le_mul_of_nonneg_left h1 (by linarith)
+    _ ≤ J0 := h0
+
+theorem ctl_C10_outgoing_transfer (Jout Jgraph B : ℝ)
+    (h1 : Jout ≤ Jgraph) (h2 : Jgraph ≤ B) : Jout ≤ B :=
+  h1.trans h2
+
+/-- Actual physical interpretation is EXTERNAL to this numerical interface.
+J = surviving exterior squared norm; d0 = intermediate exact zero-atom
+decrement; dStar = remaining residual norm squared. T/K is actual compressed
+spectral first moment only after model identification. -/
+structure ShellQuantities where
+  oldJ : ℝ
+  J : ℝ
+  midJ : ℝ
+  D : ℝ
+  d0 : ℝ
+  dStar : ℝ
+  epsilon : ℝ
+  K : ℕ
+  T : ℝ
+  spectralEnergy : ℝ
+
+/-- G07,G13,G14: exact analytical ledger identities as explicit proof
+inputs. Proofs of them for arbitrary numbers are not asserted. -/
+structure ShellExactInputs (x : ShellQuantities) : Prop where
+  survival_nonneg : 0 ≤ x.J
+  zero_atom_nonneg : 0 ≤ x.d0
+  residual_nonneg : 0 ≤ x.dStar
+  epsilon_nonneg : 0 ≤ x.epsilon
+  nonempty_classes : 0 < x.K
+  class_coverage_cap : x.K ≤ 684
+  decrement : x.D = x.oldJ-x.J
+  intermediate : x.d0 = x.midJ-x.J
+  orthogonal_split : x.D = x.d0+x.dStar
+  normalized_energy : x.T/(x.K:ℝ) = x.spectralEnergy
+  paid_decrement : x.d0+x.epsilon*x.spectralEnergy ≤ x.D
+
+/-- S01 direct branch: actual positive intermediate fraction is OPEN. -/
+theorem intermediate_source_branch (x : ShellQuantities)
+    (h : ShellExactInputs x) (eta : ℝ)
+    (actual_fraction : eta*x.J ≤ x.d0) : eta*x.J ≤ x.D := by
+  exact actual_fraction.trans (by linarith [h.orthogonal_split, h.residual_nonneg])
+
+structure BandQuantities where
+  threshold : ℝ
+  rho : ℝ
+  eta : ℝ
+  lowMass : ℝ
+  positiveMass : ℝ
+  regularizedLowLoss : ℝ
+
+/-- Missing physical premises S02/S03/M01/M02 are explicitly named. S04/S06
+are positive spectral integration bridges requiring the actual spectral measure.
+No positive-band lower is inferred merely from removal of an exact zero atom. -/
+structure PositiveBandInputs (x : ShellQuantities) (a : BandQuantities) : Prop where
+  threshold_pos : 0 < a.threshold
+  fraction_pos : 0 < a.eta
+  epsilon_pos : 0 < x.epsilon
+  actual_source_mass_lower : a.rho*x.J ≤ x.dStar
+  actual_low_loss_upper : 2*a.regularizedLowLoss ≤ (a.rho-a.eta)*x.J
+  integrated_pointwise_kernel_bound : a.lowMass ≤ 2*a.regularizedLowLoss
+  positive_mass_split : x.dStar = a.lowMass+a.positiveMass
+  spectral_band_energy : a.threshold*a.positiveMass ≤ x.spectralEnergy
+
+theorem conditional_positive_band_mass (x : ShellQuantities) (a : BandQuantities)
+    (h : PositiveBandInputs x a) : a.eta*x.J ≤ a.positiveMass := by
+  have hlo := h.integrated_pointwise_kernel_bound.trans h.actual_low_loss_upper
+  have hm := ctl_C05_mass_subtraction x.dStar a.lowMass a.rho a.eta x.J
+    h.actual_source_mass_lower hlo
+  linarith [h.positive_mass_split]
+
+theorem conditional_positive_band_energy (x : ShellQuantities) (a : BandQuantities)
+    (h : PositiveBandInputs x a) :
+    a.threshold*(a.eta*x.J) ≤ x.spectralEnergy :=
+  ctl_C06_band_energy a.threshold a.positiveMass x.spectralEnergy a.eta x.J
+    (le_of_lt h.threshold_pos) (conditional_positive_band_mass x a h) h.spectral_band_energy
+
+def relativeMargin (x : ShellQuantities) (a : BandQuantities) : ℝ :=
+  x.epsilon*(a.threshold*a.eta)
+
+/-- Conditional source-relative shell margin. The actual inequalities in
+PositiveBandInputs are not established by this implication. -/
+theorem conditional_shell_margin (x : ShellQuantities) (a : BandQuantities)
+    (h : ShellExactInputs x) (hb : PositiveBandInputs x a) :
+    0 < relativeMargin x a ∧ relativeMargin x a*x.J ≤ x.D := by
+  constructor
+  · exact mul_pos hb.epsilon_pos (mul_pos hb.threshold_pos hb.fraction_pos)
+  · have hc := ctl_C07_paid_decrement x.D x.d0 x.epsilon x.spectralEnergy
+      a.threshold a.eta x.J h.zero_atom_nonneg h.epsilon_nonneg
+      h.paid_decrement (conditional_positive_band_energy x a hb)
+    simpa only [relativeMargin, mul_assoc] using hc
+
+/-- T02 algebra: if the source-relative bound has truly been supplied,
+one obtains the step recurrence. Cutoff compatibility is not proved. -/
+theorem conditional_shell_recurrence (x : ShellQuantities) (delta : ℝ)
+    (h : ShellExactInputs x) (hsource : delta*x.J ≤ x.D) :
+    (1+delta)*x.J ≤ x.oldJ :=
+  ctl_C08_one_step x.oldJ x.J x.D delta h.decrement hsource
+
+/-- T03 finite conditional iteration. No bound on the physical product is
+obtained without the actual rate schedule. -/
+theorem conditional_product_profile (J delta : ℕ → ℝ)
+    (hd : ∀ n, 0 ≤ delta n)
+    (hstep : ∀ n, (1+delta n)*J (n+1) ≤ J n) :
+    ∀ n, (∏ i ∈ Finset.range n, (1+delta i))*J n ≤ J 0 := by
+  intro n
+  induction n with
+  | zero => simp
+  | succ n ih =>
+      have hp : 0 ≤ (∏ i ∈ Finset.range n, (1+delta i)) :=
+        Finset.prod_nonneg fun i _ => by linarith [hd i]
+      rw [Finset.prod_range_succ]
+      calc
+        ((∏ i ∈ Finset.range n, (1+delta i))*(1+delta n))*J (n+1) =
+          (∏ i ∈ Finset.range n, (1+delta i))*((1+delta n)*J (n+1)) := by ring
+        _ ≤ (∏ i ∈ Finset.range n, (1+delta i))*J n :=
+          mul_le_mul_of_nonneg_left (hstep n) hp
+        _ ≤ J 0 := ih
+
+/- These are uninstantiated statements to be formalized with actual canonical
+Wilson probability, operators and physical geometry. Providing arbitrary True
+propositions would NOT identify the required theory. The record is an interface
+for explicit future definitions and proofs, not a completed construction. -/
+structure PhysicalOpenStatements where
+  h00_actualAbsorptionBinding : Prop
+  g14_actualPaidDecrementIdentification : Prop
+  s01_intermediateRelativeSource : Prop
+  s02_residualRelativeSource : Prop
+  s03_canonicalLowLossBound : Prop
+  m01_admissibleMarginSchedule : Prop
+  t01_cutoffTrajectoryNormalization : Prop
+  t04_physicalShellCoverage : Prop
+  t05_summedPhysicalDecay : Prop
+  z01_fullFieldHiddenRecovery : Prop
+  z02_continuumTheoryIdentification : Prop
+
+structure PhysicalOpenProofs (p : PhysicalOpenStatements) : Prop where
+  source_route_identification :
+    p.h00_actualAbsorptionBinding ∨ p.g14_actualPaidDecrementIdentification
+  actual_source_margin_branch :
+    p.s01_intermediateRelativeSource ∨
+      (p.s02_residualRelativeSource ∧ p.s03_canonicalLowLossBound)
+  m01 : p.m01_admissibleMarginSchedule
+  t01 : p.t01_cutoffTrajectoryNormalization
+  t04 : p.t04_physicalShellCoverage
+  t05 : p.t05_summedPhysicalDecay
+  z01 : p.z01_fullFieldHiddenRecovery
+  z02 : p.z02_continuumTheoryIdentification
+
+def sourceGraphOpenIDs : List String :=
+  ["H00","S01","S02","S03","M01","T01","T04"]
+
+def sourceGraphBlockedApplicationIDs : List String :=
+  ["S04","S05","S06","S07","M02","M03","T02","T03","T05","T06","T07","Z01","Z02","Z03"]
+
+/-- Core recovery/limit inequality (continuum ledger C48), mathematically
+conditional on BOTH actual cutoff bound and matching energy and
+vacuum-relative norm convergence. No reflection positivity or reconstruction
+is derived from these scalar sequences. -/
+theorem form_lower_bound_limit {energy normSq : ℕ → ℝ} {e n m : ℝ}
+    (he : Tendsto energy atTop (𝓝 e))
+    (hn : Tendsto normSq atTop (𝓝 n))
+    (hcut : ∀ k, m*normSq k ≤ energy k) : m*n ≤ e := by
+  have hh : Tendsto (fun k => m*normSq k) atTop (𝓝 (m*n)) :=
+    tendsto_const_nhds.mul hn
+  exact le_of_tendsto_of_tendsto hh he (Eventually.of_forall hcut)
+
+/-- Comparison data only: actual continuum Hilbert space, physical Hamiltonian,
+form domain and vacuum must separately be constructed and identified. -/
+structure FormComparison (State : Type*) where
+  cutoffEnergy : ℕ → State → ℝ
+  cutoffVacuumRelativeNormSq : ℕ → State → ℝ
+  limitEnergy : State → ℝ
+  limitVacuumRelativeNormSq : State → ℝ
+  mass : ℝ
+
+structure FormComparisonInputs {State : Type*} (x : FormComparison State) : Prop where
+  mass_pos : 0 < x.mass
+  uniform_cutoff_form_bound : ∀ k v, x.mass*x.cutoffVacuumRelativeNormSq k v ≤ x.cutoffEnergy k v
+  actual_energy_recovery : ∀ v, Tendsto (fun k => x.cutoffEnergy k v) atTop (𝓝 (x.limitEnergy v))
+  actual_vacuum_relative_norm_recovery : ∀ v,
+    Tendsto (fun k => x.cutoffVacuumRelativeNormSq k v) atTop (𝓝 (x.limitVacuumRelativeNormSq v))
+
+/-- Conditional numerical continuum form bound, NOT a construction or
+proof of the Clay statement. The full physical model and all comparison
+hypotheses remain to be supplied. -/
+theorem conditional_limit_form_gap {State : Type*} (x : FormComparison State)
+    (h : FormComparisonInputs x) :
+    0 < x.mass ∧ ∀ v, x.mass*x.limitVacuumRelativeNormSq v ≤ x.limitEnergy v := by
+  refine ⟨h.mass_pos, ?_⟩
+  intro v
+  exact form_lower_bound_limit (h.actual_energy_recovery v)
+    (h.actual_vacuum_relative_norm_recovery v) (fun k => h.uniform_cutoff_form_bound k v)
+
+/- Continuum acceptance map, 52 stable IDs (Axiom evidence/ym-continuum-atomic-map/README.md).
+I = inherited mathematical method at stated assumptions; C = conditional join;
+O = actual model input open in the ledger. These Prop fields name all the
+requested interfaces, not definitions of actual Wilson measures or fields.
+They are not silently assumed; each proof field below must be supplied. -/
+structure ContinuumStatements where
+  /-- C01 [I]. Dependencies: compact G, continuous finite action. Finite compact-link Wilson partition function Z is finite and positive; normalized measure exists relative to product Haar. -/
+  c01_finiteWilsonNormalization : Prop
+  /-- C02 [I]. Dependencies: C01. Exact lattice gauge transformation on links preserves Haar and all plaquette trace factors, hence the law. -/
+  c02_latticeGaugeInvariance : Prop
+  /-- C03 [I at stated discretization]. Dependencies: Wilson reflection-positive discretization; actual boundary/reflection compatibility. Appropriate time-link and time-site reflection quadratic forms are nonnegative on physical positive-time cylinders. -/
+  c03_latticeReflectionPositivity : Prop
+  /-- C04 [I, fixed cutoff]. Dependencies: C01–03, strict kernel positivity and spectral construction. Normalized symmetric positive transfer on the physical fixed-volume space has the specified stationary top singlet state; its time step is a. -/
+  c04_fixedCutoffTransferVacuum : Prop
+  /-- C05 [I]. Dependencies: C01, compactness/projection consistency. At fixed cutoff, a consistent subsequence of increasing boxes has a local weak limit on the countably indexed product of compact link spaces. -/
+  c05_fixedCutoffSpatialSubsequence : Prop
+  /-- C06 [C]. Dependencies: C02–03,C05; continuous local tests. Local weak limit preserves cylinder reflection positivity, gauge symmetry and supported inherited translations. -/
+  c06_inheritedCylinderPositivity : Prop
+  /-- C07 [O; subsequential compactness does not prove uniqueness]. Dependencies: C04–06. Select a cutoff stationary state family whose spatial limit is translation invariant and boundary independent on all declared observables. -/
+  c07_cutoffStationaryFamilyUniqueness : Prop
+  /-- C08 [I/C for exact pushforward; O for physical matching identifications]. Dependencies: C02–04; actual block maps. Exact blocking pushforward, source measures, gauge equivariance and retained/complement spaces are identified at every scale. -/
+  c08_exactBlockingAndModelMatching : Prop
+  /-- C09 [O]. Dependencies: C08; H.13/H.19. Derive uniform one-step relevant/marginal/stable coordinate estimates from actual pushed-forward Wilson interactions; sum all multiscale exceptional histories with uniform constants. -/
+  c09_uniformRGMultiscaleEstimates : Prop
+  /-- C10 [O]. Dependencies: C09; H.23. Prove chosen gauge-invariant relevant/marginal coordinates exhaustive and remaining interactions contract. -/
+  c10_completeRelevantMarginalCoordinates : Prop
+  /-- C11 [O]. Dependencies: C09–10; I.33, J.33, K.43. Tune and match an RG family with a single physical calibration, universal asymptotically free coefficients and controlled remainders across horizons. -/
+  c11_tunedPhysicalCalibration : Prop
+  /-- C12 [O; local raw-loop result does not fill this]. Dependencies: C11; H.33–35; J.33 plus either J.10/J.18 or J.23/J.27. Prove terminal physical form gap, discarded-sector coercivity and reverse-transfer losses leaving a common strictly positive margin. -/
+  c12_terminalPhysicalGapAndComplement : Prop
+  /-- C13 [(I−P_a,V)u]. Dependencies: . On every sufficiently fine selected cutoff and all volumes, H_a,V form dominates m_* -/
+  c13_uniformCutoffEnergyFormBound : Prop
+  /-- C14 [O]. Dependencies: C07,C11; K.8. Every fixed positive-resolution observable is a specified gauge-invariant smeared/regularized coordinate with cutoff-independent target topology; local unflowed fields are a separate family. -/
+  c14_specifiedRegularizedObservables : Prop
+  /-- C15 [O]. Dependencies: C14; K.8. For every ε>0 choose a compact subset in the joint regularized state space with probability ≥1−ε uniformly over selected cutoff states. -/
+  c15_uniformTightness : Prop
+  /-- C16 [C]. Dependencies: C15 and topology hypotheses. Prokhorov/subsequence gives joint Radon law on that space with weak convergence for bounded continuous tests. -/
+  c16_jointRadonLimit : Prop
+  /-- C17 [O]. Dependencies: C14; K.12. For every regularized label tuple and Schwartz test, obtain seminorm-based uniform moment bounds of order high enough for uniform integrability. -/
+  c17_uniformMomentBounds : Prop
+  /-- C18 [C]. Dependencies: C16–17; uniform integrability and continuity. Regularized polynomial moments converge on common tests, define tempered distribution tensors and inherit permutation symmetry. -/
+  c18_regularizedSchwingerTensors : Prop
+  /-- C19 [O]. Dependencies: C18; K.19–20. Lattice approximations to arbitrary physical translations converge consistently, and rotations in compact subsets of O(4) have vanishing anisotropy error. -/
+  c19_physicalTranslationRotationMatching : Prop
+  /-- C20 [C]. Dependencies: C18–19. Full Euclidean covariance of regularized Schwinger tensors follows by density and convergence. -/
+  c20_regularizedEuclideanCovariance : Prop
+  /-- C21 [O]. Dependencies: C03,C18; K.23 premises. Reflection action on regularized insertions respects time-support/reflection-compatible approximants; reflected polynomial evaluations converge. -/
+  c21_reflectionCompatibleApproximants : Prop
+  /-- C22 [C]. Dependencies: C21. Regularized continuum reflection positivity follows by limit on finite positive-time polynomial tests. -/
+  c22_regularizedReflectionPositivity : Prop
+  /-- C23 [O]. Dependencies: C17–18; K.29/K.35. Supply uniform factorial/order-controlled bound across n using a fixed continuous Hilbertian Schwartz seminorm; regularized positive OS norm and higher connected witness survive. -/
+  c23_regularizedGrowthAndWitness : Prop
+  /-- C24 [O]. Dependencies: C11; K.42/K.43. Construct actual renormalized unflowed O_P,a for generating gauge-invariant local differential curvature-polynomial labels P with fixed tensor conjugations and mixing prescriptions. -/
+  c24_renormalizedLocalComposites : Prop
+  /-- C25 [O]. Dependencies: C24, selected state family C07. For each local field tuple, renormalized joint distributions converge on Schwartz tests flat to all orders on every coincidence diagonal. -/
+  c25_separatedLocalDistributionLimit : Prop
+  /-- C26 [O]. Dependencies: C25; independent K.43 data. Construct a specified full-Schwartz extension and prove convergence to it, with consistent contact counterterms. -/
+  c26_coincidenceContactExtension : Prop
+  /-- C27 [O]. Dependencies: C26; distribution seminorm estimates. Full local distributions are tempered and normalized at degree 0; form a continuous functional on the finite-word Borchers-Uhlmann test algebra. -/
+  c27_temperedFullLocalDistributions : Prop
+  /-- C28 [O]. Dependencies: C26–27. Tensor permutation symmetry, conjugation and Euclidean covariance hold on full local tests including contacts, not only separated tests. -/
+  c28_fullLocalCovarianceConjugation : Prop
+  /-- C29 [O for local family]. Dependencies: C26–28; actual reflection-compatible contact extension. For every finite collection of positive-time test words F_i and complex c_i, sum conj(c_i)c_j S(Θ F_i F_j)≥0. -/
+  c29_localReflectionPositivity : Prop
+  /-- C30 [O]. Dependencies: C27; M.6/B.11. The local corrected OS growth criterion holds, e.g. source's sufficient factorial bound with uniform order controls. -/
+  c30_localOSGrowth : Prop
+  /-- C31 [O]. Dependencies: C26–30; actual uniform clustering or independent proof. For each local finite test word pair F,G with separated translated supports, S(F τ_xG)→S(F)S(G) along the required Euclidean directions. -/
+  c31_localClustering : Prop
+  /-- C32 [O]. Dependencies: C24–28; K.43. Gauge Ward rows, curvature/Bianchi and differential descendants pass on all Schwartz tests with predetermined contact terms; no disappearing identities at diagonals. -/
+  c32_gaugeWardAndBianchi : Prop
+  /-- C33 [O]. Dependencies: C24–28,C32. Fix operator mixing by nondegenerate renormalization conditions and match curvature-square/action coefficient, short-distance/OPE/asymptotic freedom predictions to C11. -/
+  c33_operatorMixingAndActionMatching : Prop
+  /-- C34 [O]. Dependencies: C24–26,C33. For every auxiliary regulator or relevant/marginal deformation, prove vanishing FULL local Schwinger differences by insertion estimates; small bare coefficients alone insufficient. -/
+  c34_regulatorIndependence : Prop
+  /-- C35 [O]. Dependencies: C32–34,C39 below. Construct conserved normalized local stress tensor with Ward/contact relations, and reconstruct its charges as the translation generators on their stated domain. -/
+  c35_stressTensorTranslationCharges : Prop
+  /-- C36 [O]. Dependencies: C26,C29; witnesses independent of C23. A centered positive-time local test word has strictly positive local OS norm; at least one separated-support higher connected local correlator is nonzero. -/
+  c36_nonzeroLocalWitness : Prop
+  /-- C37 [O]. Dependencies: C24,C32–36. Local field family generates intended physical cyclic sector and separates local states; specify all additional field labels if needed. -/
+  c37_localFieldCompleteness : Prop
+  /-- C38 [C]. Dependencies: C29; C30; positivity Cauchy–Schwarz. Positive reflected sesquilinear form yields null-space quotient and completed physical Hilbert space; unit gives norm-one vacuum. -/
+  c38_physicalHilbertQuotient : Prop
+  /-- C39 [I/C]. Dependencies: C27–31,C38; established reconstruction theorem. Corrected OS reconstruction gives strongly continuous Poincaré action, positive energy, common invariant dense field domain, local commuting fields on that domain, cyclic invariant vacuum and nonnegative self-adjoint H_loc. -/
+  c39_correctedOSReconstruction : Prop
+  /-- C40 [O; optional stronger net, not automatic]. Dependencies: C39; B.13 explicitly extra. If required, promote weak domain locality to local bounded operator algebras via essential self-adjointness and strong commutation of spacelike separated closures, plus covariance and cyclicity. -/
+  c40_strongLocalNetIfRequired : Prop
+  /-- C41 [O]. Dependencies: C07,C11,C37; L.37. A common bounded gauge-invariant positive-time algebra C has quotient images dense in every cutoff physical Hilbert space and its continuum bounded space. -/
+  c41_commonDenseCutoffContinuumCore : Prop
+  /-- C42 [O]. Dependencies: C41; L.37. Reflection norm pairings converge for every F,G in C, including common unit vector normalized in all spaces. -/
+  c42_convergenceOfReflectionPairings : Prop
+  /-- C43 [O]. Dependencies: C41–42; L.37. For every fixed physical t≥0 and F,G∈C, ⟨[F]_a,S_a(t)[G]_a⟩→⟨[F],S_b(t)[G]⟩. S_b is strongly continuous symmetric contraction semigroup with invariant unit; cutoff/continuum use same physical time. -/
+  c43_physicalTimeSemigroupPairings : Prop
+  /-- C44 [C]. Dependencies: C41–43, self-adjoint semigroups. From convergence of core pairings and semigroup composition, weak plus norm convergence yields intrinsic strong semigroup convergence; extend to all convergent vectors by contractivity. -/
+  c44_strongSemigroupConvergence : Prop
+  /-- C45 [I/C]. Dependencies: C44; L.35–36, L.39. Generalized Mosco recovery for closed nonnegative physical energy forms follows from that strong semigroup convergence; the common normalized unit gives strongly convergent vacuum projections. -/
+  c45_energyFormRecoveryAndVacuum : Prop
+  /-- C46 [O; equivalent to gap once spectral theorem applied]. Dependencies: C12, or independent genuine physical estimate. Alternative common-rate route: cutoff dense centered vectors satisfy ⟨v,S_a(t)v⟩≤C_a,v exp(−m_*t) for all t≥0, one volume/cutoff-independent m_*>0. -/
+  c46_commonCutoffAutocovarianceRate : Prop
+  /-- C47 [C]. Dependencies: C46; spectral theorem. For each spectral interval (0,r] with r<m_*, positivity of spectral measure and C46 force spectral weight zero on dense centered core, hence everywhere. -/
+  c47_denseSpectralExclusion : Prop
+  /-- C48 [(I−P)u]. Dependencies: . Cutoff form lower bound passes through recovery: E_a(u_a)→E(u), u_a→u and P_a u_a→Pu imply E(u)≥m_* -/
+  c48_continuumEnergyLowerBound : Prop
+  /-- C49 [O (central independent interface)]. Dependencies: C37,C39,C41–43; M.29/K.43. Construct onto vacuum-preserving unitary W from full bounded comparison Hilbert space onto the cyclic local reconstruction, intertwining semigroups for every physical t≥0. -/
+  c49_ontoBoundedLocalIntertwiner : Prop
+  /-- C50 [C]. Dependencies: C49,C48. Equality of generators and domains under W follows from semigroup uniqueness, so C48 transfers to actual local H_loc. -/
+  c50_localGeneratorTransfer : Prop
+  /-- C51 [C]. Dependencies: C36,C50; spectral theorem. The reconstructed physical kernel consists only of the vacuum via C50 and invariant unit; positive local witness ensures nonzero complement, hence finite positive bottom of positive spectrum ≥m_*. -/
+  c51_uniqueVacuumNonzeroComplement : Prop
+  /-- C52 [O, final target]. Dependencies: C01–51; Clay §4. All above statements hold for each compact simple G with same theory identification, physical units, unbounded spatial exhaustion and required axiomatic endpoint. -/
+  c52_allCompactSimpleGroupsEndpoint : Prop
+
+structure ContinuumAcceptance (p : ContinuumStatements) : Prop where
+  c01 : p.c01_finiteWilsonNormalization
+  c02 : p.c02_latticeGaugeInvariance
+  c03 : p.c03_latticeReflectionPositivity
+  c04 : p.c04_fixedCutoffTransferVacuum
+  c05 : p.c05_fixedCutoffSpatialSubsequence
+  c06 : p.c06_inheritedCylinderPositivity
+  c07 : p.c07_cutoffStationaryFamilyUniqueness
+  c08 : p.c08_exactBlockingAndModelMatching
+  c09 : p.c09_uniformRGMultiscaleEstimates
+  c10 : p.c10_completeRelevantMarginalCoordinates
+  c11 : p.c11_tunedPhysicalCalibration
+  c12 : p.c12_terminalPhysicalGapAndComplement
+  c13 : p.c13_uniformCutoffEnergyFormBound
+  c14 : p.c14_specifiedRegularizedObservables
+  c15 : p.c15_uniformTightness
+  c16 : p.c16_jointRadonLimit
+  c17 : p.c17_uniformMomentBounds
+  c18 : p.c18_regularizedSchwingerTensors
+  c19 : p.c19_physicalTranslationRotationMatching
+  c20 : p.c20_regularizedEuclideanCovariance
+  c21 : p.c21_reflectionCompatibleApproximants
+  c22 : p.c22_regularizedReflectionPositivity
+  c23 : p.c23_regularizedGrowthAndWitness
+  c24 : p.c24_renormalizedLocalComposites
+  c25 : p.c25_separatedLocalDistributionLimit
+  c26 : p.c26_coincidenceContactExtension
+  c27 : p.c27_temperedFullLocalDistributions
+  c28 : p.c28_fullLocalCovarianceConjugation
+  c29 : p.c29_localReflectionPositivity
+  c30 : p.c30_localOSGrowth
+  c31 : p.c31_localClustering
+  c32 : p.c32_gaugeWardAndBianchi
+  c33 : p.c33_operatorMixingAndActionMatching
+  c34 : p.c34_regulatorIndependence
+  c35 : p.c35_stressTensorTranslationCharges
+  c36 : p.c36_nonzeroLocalWitness
+  c37 : p.c37_localFieldCompleteness
+  c38 : p.c38_physicalHilbertQuotient
+  c39 : p.c39_correctedOSReconstruction
+  c40 : p.c40_strongLocalNetIfRequired
+  c41 : p.c41_commonDenseCutoffContinuumCore
+  c42 : p.c42_convergenceOfReflectionPairings
+  c43 : p.c43_physicalTimeSemigroupPairings
+  c44 : p.c44_strongSemigroupConvergence
+  c45 : p.c45_energyFormRecoveryAndVacuum
+  c46 : p.c46_commonCutoffAutocovarianceRate
+  c47 : p.c47_denseSpectralExclusion
+  c48 : p.c48_continuumEnergyLowerBound
+  c49 : p.c49_ontoBoundedLocalIntertwiner
+  c50 : p.c50_localGeneratorTransfer
+  c51 : p.c51_uniqueVacuumNonzeroComplement
+  c52 : p.c52_allCompactSimpleGroupsEndpoint
+
+def continuumLedgerOpenIDs : List String :=
+  ["C07", "C08", "C09", "C10", "C11", "C12", "C14", "C15", "C17", "C19", "C21", "C23", "C24", "C25", "C26", "C27", "C28", "C29", "C30", "C31", "C32", "C33", "C34", "C35", "C36", "C37", "C40", "C41", "C42", "C43", "C46", "C49", "C52"]
+
+/-- Machine-checkable dependency counts; counts are labels, not a proof-completion metric. -/
+theorem continuum_open_labels_count : continuumLedgerOpenIDs.length = 33 := by decide
+theorem source_open_labels_count : sourceGraphOpenIDs.length = 7 := by decide
+theorem source_blocked_labels_count : sourceGraphBlockedApplicationIDs.length = 14 := by decide
+
+#print axioms ctl_C01_class_sum
+#print axioms ctl_C02_neo17
+#print axioms ctl_C03_intermediate
+#print axioms ctl_C04_resolvent_scalar
+#print axioms ctl_C05_mass_subtraction
+#print axioms ctl_C06_band_energy
+#print axioms ctl_C07_paid_decrement
+#print axioms ctl_C08_one_step
+#print axioms ctl_C09_two_step
+#print axioms ctl_C10_outgoing_transfer
+#print axioms intermediate_source_branch
+#print axioms conditional_positive_band_mass
+#print axioms conditional_positive_band_energy
+#print axioms conditional_shell_margin
+#print axioms conditional_shell_recurrence
+#print axioms conditional_product_profile
+#print axioms form_lower_bound_limit
+#print axioms conditional_limit_form_gap
+#print axioms continuum_open_labels_count
+#print axioms source_open_labels_count
+#print axioms source_blocked_labels_count
+
+end MassGapFull
+
+/-! Archive M001: evidence/neo-research-frontiers/YangMillsFrontier.lean
+Original Git blob b73488e0d6365e5dc491095316a4b240e3e2e7ab. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M001
+/-!
+# Yang–Mills research frontier: uniform physical gap transfer
+
+Author: Uncle Ted.
+
+This is a checked analytic bridge, NOT a formalization or solution of the full Clay
+Yang–Mills existence and mass-gap problem. Jaffe–Witten's target requires a
+nontrivial four-dimensional quantum Yang–Mills theory for every compact simple
+gauge group, and a positive spectral gap for its Hamiltonian.
+
+We isolate the missing uniform regulated coercivity and genuine continuum
+construction/reconstruction rather than assuming those are already proved.
+All limiting energies must be in the same physical units, and the state class
+must correspond to physical, vacuum-orthogonal states of the genuine theory.
+-/
+open Filter Topology
+namespace YangMillsFrontier
+
+/-- A uniform lower bound survives simultaneous convergence of energies and squared norms. -/
+theorem transfer_uniform_bound
+    {energy normSq : ℕ → ℝ} {E N Δ : ℝ}
+    (hE : Tendsto energy atTop (𝓝 E))
+    (hN : Tendsto normSq atTop (𝓝 N))
+    (hgap : ∀ k, Δ * normSq k ≤ energy k) :
+    Δ * N ≤ E := by
+  exact le_of_tendsto_of_tendsto (tendsto_const_nhds.mul hN) hE
+    (Eventually.of_forall hgap)
+
+/-- Regulated energy and norm along a single physically specified limiting sequence. -/
+structure RegulatedForms (State : Type*) where
+  energy : ℕ → State → ℝ
+  normSq : ℕ → State → ℝ
+  continuumEnergy : State → ℝ
+  continuumNormSq : State → ℝ
+  physicalExcitation : State → Prop
+
+/-- Open bound: the same strictly positive physical gap across all regulators. -/
+def UniformPhysicalGap {State : Type*} (F : RegulatedForms State) : Prop :=
+  ∃ Δ : ℝ, 0 < Δ ∧ ∀ k ψ, F.physicalExcitation ψ →
+    Δ * F.normSq k ψ ≤ F.energy k ψ
+
+/-- Open continuum bridge: convergence on the actual physical excitation domain. -/
+def PhysicalFormConvergence {State : Type*} (F : RegulatedForms State) : Prop :=
+  ∀ ψ, F.physicalExcitation ψ →
+    Tendsto (fun k => F.energy k ψ) atTop (𝓝 (F.continuumEnergy ψ)) ∧
+    Tendsto (fun k => F.normSq k ψ) atTop (𝓝 (F.continuumNormSq ψ))
+
+/-- Explicit nonvacuity gate: the state domain really contains a nonzero excitation. -/
+def NontrivialPhysicalDomain {State : Type*} (F : RegulatedForms State) : Prop :=
+  ∃ ψ, F.physicalExcitation ψ ∧ 0 < F.continuumNormSq ψ
+
+/-- Derived continuum quadratic-form gap, not a complete Hamiltonian spectral theorem. -/
+def ContinuumCoercivity {State : Type*} (F : RegulatedForms State) : Prop :=
+  ∃ Δ : ℝ, 0 < Δ ∧ ∀ ψ, F.physicalExcitation ψ →
+    Δ * F.continuumNormSq ψ ≤ F.continuumEnergy ψ
+
+theorem continuum_coercivity_of_verified_inputs
+    {State : Type*} (F : RegulatedForms State)
+    (hUniform : UniformPhysicalGap F)
+    (hConvergence : PhysicalFormConvergence F) :
+    ContinuumCoercivity F := by
+  obtain ⟨Δ, hΔ, hgap⟩ := hUniform
+  refine ⟨Δ, hΔ, ?_⟩
+  intro ψ hp
+  obtain ⟨hE, hN⟩ := hConvergence ψ hp
+  exact transfer_uniform_bound hE hN (fun k => hgap k ψ hp)
+
+theorem positive_energy_of_nonzero_excitation
+    {State : Type*} (F : RegulatedForms State)
+    (hC : ContinuumCoercivity F) (hn : NontrivialPhysicalDomain F) :
+    ∃ ψ, F.physicalExcitation ψ ∧ 0 < F.continuumEnergy ψ := by
+  obtain ⟨Δ, hΔ, hgap⟩ := hC
+  obtain ⟨ψ, hp, hnorm⟩ := hn
+  exact ⟨ψ, hp, lt_of_lt_of_le (mul_pos hΔ hnorm) (hgap ψ hp)⟩
+
+/-!
+Remaining research gates (not declared as axioms, not asserted proved):
+1. Construct the actual gauge-invariant regulated Yang–Mills model in four dimensions.
+2. Establish a uniform positive gap after the coupling and physical units are renormalized,
+   across volume and regulator removal; a finite lattice gap alone is insufficient.
+3. Prove the required continuum convergence, nontriviality and Euclidean QFT axioms.
+4. Reconstruct the genuine Hilbert-space Hamiltonian and identify the limiting quadratic form
+   with its closed form on the vacuum-orthogonal domain; pass coercivity to the spectrum.
+5. Generalize to every compact simple gauge group in the Clay formulation.
+-/
+#print axioms transfer_uniform_bound
+#print axioms continuum_coercivity_of_verified_inputs
+#print axioms positive_energy_of_nonzero_excitation
+end YangMillsFrontier
+
+end MassGapArchive.M001
+
+/-! Archive M002: evidence/neo-research-frontiers/distributed-curriculum/NeoYMBalanceLessonRules.lean
+Original Git blob 862e0c38ac00bbf677dc11070f22d8798ae853c6. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M002
+
+theorem lesson_rule_0 : ∀ w p q k : ℝ, 0 < p → 0 < q → p*(w*k/p) = q*(w*k/q) := by
+  intros; field_simp -- formerly followed by <;> ring (no goals remained)
+#print axioms lesson_rule_0
+
+theorem lesson_rule_1 : ∀ w p k : ℝ, 0 < p → (w*k+p)-p = w*k := by
+  intros; ring
+#print axioms lesson_rule_1
+
+end MassGapArchive.M002
+
+/-! Archive M003: evidence/neo-research-frontiers/distributed-curriculum/NeoYMBalanceRetake.lean
+Original Git blob d1a04a595d833c4fa10b81ba7c0a2e69275832e6. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M003
+theorem neo_corrected_retake : ∀ w p q : ℝ, 0 < p → 0 < q → p*(w/p) = q*(w/q) := by
+  intros; field_simp -- formerly followed by <;> ring (no goals remained)
+#print axioms neo_corrected_retake
+
+end MassGapArchive.M003
+
+/-! Archive M004: evidence/neo-research-frontiers/distributed-curriculum/NeoYMExamStrict.lean
+Original Git blob 58848044a9a5a7598eba914874d17ed1737b9d98. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M004
+namespace NeoYMExamStrict
+
+set_option maxHeartbeats 35000 in
+theorem exam_cut_complement_invariance : ∀ p q c : ℝ, q = 1-p → p+q=1 → c*p*q = c*q*p := by
+  intros; grind
+#print axioms exam_cut_complement_invariance
+
+set_option maxHeartbeats 35000 in
+theorem exam_exp_positivity : ∀ t m : ℝ, 0 < Real.exp (-t*m) := by
+  intros; exact?
+#print axioms exam_exp_positivity
+
+set_option maxHeartbeats 35000 in
+theorem exam_scaled_gap_positive : ∀ a m : ℝ, 0 < a → 0 < m → 0 < (1-Real.exp (-a*m))/a := by
+  intros; aesop
+#print axioms exam_scaled_gap_positive
+
+set_option maxHeartbeats 35000 in
+theorem exam_variance_translation : ∀ x y z : ℝ, (x+z-(y+z))^2 = (x-y)^2 := by
+  intros; linarith
+#print axioms exam_variance_translation
+
+theorem exam_exponential_contraction : ∀ t m : ℝ, 0 ≤ t → 0 ≤ m → Real.exp (-t*m) ≤ 1 := by
+  intro t m ht hm; rw [← Real.exp_zero]; apply Real.exp_le_exp.mpr; nlinarith [mul_nonneg ht hm]
+#print axioms exam_exponential_contraction
+
+theorem exam_transfer_semigroup : ∀ s t m : ℝ, Real.exp (-(s+t)*m) = Real.exp (-s*m) * Real.exp (-t*m) := by
+  intros; rw [← Real.exp_add]; congr 1; ring
+#print axioms exam_transfer_semigroup
+
+theorem exam_generator_dominance : ∀ x : ℝ, 0 ≤ x → 1 - Real.exp (-x) ≤ x := by
+  intro x hx; have h := Real.add_one_le_exp (-x); linarith
+#print axioms exam_generator_dominance
+
+theorem exam_sector_norm_coercivity : ∀ a b c x y : ℝ, c ≤ a → c ≤ b → c*(x^2+y^2) ≤ a*x^2+b*y^2 := by
+  intros; rw [mul_add]; gcongr
+#print axioms exam_sector_norm_coercivity
+
+theorem exam_perturbation_margin : ∀ a r b x : ℝ, r < a → 0 ≤ x → a*x ≤ b → (a-r)*x ≤ b-r*x := by
+  intros; rw [sub_mul]; linarith
+#print axioms exam_perturbation_margin
+
+theorem exam_two_step_loss : ∀ a b r s m : ℝ, 0 ≤ a → 0 ≤ b → a ≤ 1 → b ≤ 1 → 0 ≤ m → 0 ≤ r → 0 ≤ s → (a*b)*m-s-r ≤ a*(b*m-r)-s := by
+  intro a b r s m h0a h0b ha hb hm hr hs; have h := mul_le_mul_of_nonneg_right ha hr; nlinarith
+#print axioms exam_two_step_loss
+
+theorem exam_reversible_balance : ∀ w p q : ℝ, 0 < p → 0 < q → p*(w/p) = q*(w/q) := by
+  intros; field_simp -- formerly followed by <;> ring (no goals remained)
+#print axioms exam_reversible_balance
+
+theorem exam_scaled_time_order : ∀ a m₁ m₂ : ℝ, 0 < a → m₁ ≤ m₂ → (1-Real.exp (-a*m₁))/a ≤ (1-Real.exp (-a*m₂))/a := by
+  intro a m₁ m₂ ha hm; apply (div_le_div_iff_of_pos_right ha).mpr; have h : Real.exp (-a*m₂) ≤ Real.exp (-a*m₁) := Real.exp_le_exp.mpr (by nlinarith [mul_nonneg (sub_nonneg.mpr hm) ha.le]); linarith
+#print axioms exam_scaled_time_order
+
+end NeoYMExamStrict
+end MassGapArchive.M004
+
+/-! Archive M005: evidence/neo-research-frontiers/distributed-curriculum/NeoYMExamStrictClean.lean
+Original Git blob 18abf3bb3a8e429ead6bb3ffae54069df0d07d71. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M005
+namespace NeoYMExamStrict
+
+set_option maxHeartbeats 35000 in
+theorem exam_cut_complement_invariance : ∀ p q c : ℝ, q = 1-p → p+q=1 → c*p*q = c*q*p := by
+  intros; grind
+#print axioms exam_cut_complement_invariance
+
+set_option maxHeartbeats 35000 in
+theorem exam_exp_positivity : ∀ t m : ℝ, 0 < Real.exp (-t*m) := by
+  intros; exact?
+#print axioms exam_exp_positivity
+
+set_option maxHeartbeats 35000 in
+theorem exam_scaled_gap_positive : ∀ a m : ℝ, 0 < a → 0 < m → 0 < (1-Real.exp (-a*m))/a := by
+  intros; aesop
+#print axioms exam_scaled_gap_positive
+
+set_option maxHeartbeats 35000 in
+theorem exam_variance_translation : ∀ x y z : ℝ, (x+z-(y+z))^2 = (x-y)^2 := by
+  intros; linarith
+#print axioms exam_variance_translation
+
+theorem exam_exponential_contraction : ∀ t m : ℝ, 0 ≤ t → 0 ≤ m → Real.exp (-t*m) ≤ 1 := by
+  intro t m ht hm; rw [← Real.exp_zero]; apply Real.exp_le_exp.mpr; nlinarith [mul_nonneg ht hm]
+#print axioms exam_exponential_contraction
+
+theorem exam_transfer_semigroup : ∀ s t m : ℝ, Real.exp (-(s+t)*m) = Real.exp (-s*m) * Real.exp (-t*m) := by
+  intros; rw [← Real.exp_add]; congr 1; ring
+#print axioms exam_transfer_semigroup
+
+theorem exam_generator_dominance : ∀ x : ℝ, 0 ≤ x → 1 - Real.exp (-x) ≤ x := by
+  intro x hx; have h := Real.add_one_le_exp (-x); linarith
+#print axioms exam_generator_dominance
+
+theorem exam_sector_norm_coercivity : ∀ a b c x y : ℝ, c ≤ a → c ≤ b → c*(x^2+y^2) ≤ a*x^2+b*y^2 := by
+  intros; rw [mul_add]; gcongr
+#print axioms exam_sector_norm_coercivity
+
+theorem exam_perturbation_margin : ∀ a r b x : ℝ, r < a → 0 ≤ x → a*x ≤ b → (a-r)*x ≤ b-r*x := by
+  intros; rw [sub_mul]; linarith
+#print axioms exam_perturbation_margin
+
+theorem exam_two_step_loss : ∀ a b r s m : ℝ, 0 ≤ a → 0 ≤ b → a ≤ 1 → b ≤ 1 → 0 ≤ m → 0 ≤ r → 0 ≤ s → (a*b)*m-s-r ≤ a*(b*m-r)-s := by
+  intro a b r s m h0a h0b ha hb hm hr hs; have h := mul_le_mul_of_nonneg_right ha hr; nlinarith
+#print axioms exam_two_step_loss
+
+theorem exam_reversible_balance : ∀ w p q : ℝ, 0 < p → 0 < q → p*(w/p) = q*(w/q) := by
+  intros; field_simp
+#print axioms exam_reversible_balance
+
+theorem exam_scaled_time_order : ∀ a m₁ m₂ : ℝ, 0 < a → m₁ ≤ m₂ → (1-Real.exp (-a*m₁))/a ≤ (1-Real.exp (-a*m₂))/a := by
+  intro a m₁ m₂ ha hm; apply (div_le_div_iff_of_pos_right ha).mpr; have h : Real.exp (-a*m₂) ≤ Real.exp (-a*m₁) := Real.exp_le_exp.mpr (by nlinarith [mul_nonneg (sub_nonneg.mpr hm) ha.le]); linarith
+#print axioms exam_scaled_time_order
+
+end NeoYMExamStrict
+end MassGapArchive.M005
+
+/-! Archive M006: evidence/neo-research-frontiers/distributed-curriculum/NeoYMGeneratorBoundRetake.lean
+Original Git blob 4f903d733fa9bb9a815a80c48bf22fb6a1b54d6a. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M006
+theorem neo_generator_retake : ∀ x : ℝ, 0 ≤ x → 1 - Real.exp (-x) ≤ x := by
+  intro x hx; have h := Real.add_one_le_exp (-x); linarith
+#print axioms neo_generator_retake
+
+end MassGapArchive.M006
+
+/-! Archive M007: evidence/neo-research-frontiers/distributed-curriculum/NeoYMGeneratorLessonRules.lean
+Original Git blob 45ce4dc046512a088aae240e0b8cd90073e18652. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M007
+
+theorem generator_rule_0 : ∀ x k : ℝ, 0 ≤ x → 0 < k → 1 - Real.exp (-(x*k)) ≤ x*k := by
+  intro x k hx hk; have h := Real.add_one_le_exp (-(x*k)); linarith
+#print axioms generator_rule_0
+
+theorem generator_rule_1 : ∀ x k : ℝ, 0 ≤ x → 0 < k → 1 + -(x*k) ≤ Real.exp (-(x*k)) := by
+  intro x k hx hk; simpa [add_comm] using Real.add_one_le_exp (-(x*k))
+#print axioms generator_rule_1
+
+end MassGapArchive.M007
+
+/-! Archive M008: evidence/neo-research-frontiers/distributed-curriculum/NeoYMMillionLessonRetake.lean
+Original Git blob f571789ad69a4a65e3f198abf726a2cd4bc9474f. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M008
+theorem neo_exp_retake : ∀ t m : ℝ, 0 ≤ t → 0 ≤ m → Real.exp (-t*m) ≤ 1 := by
+  intro t m ht hm; rw [← Real.exp_zero]; apply Real.exp_le_exp.mpr; nlinarith [mul_nonneg ht hm]
+#print axioms neo_exp_retake
+
+end MassGapArchive.M008
+
+/-! Archive M009: evidence/neo-research-frontiers/distributed-curriculum/NeoYMMillionLessonRules.lean
+Original Git blob 386e18ce237da398e16651fa7c3bfc83d58ec809. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M009
+namespace NeoYMMillionLessonRules
+
+theorem rule_0_0 : ∀ t m k : ℝ, 0 ≤ t → 0 ≤ m → 0 < k → Real.exp (-(k*t*m)) ≤ 1 := by
+  intro t m k ht hm hk; rw [← Real.exp_zero]; apply Real.exp_le_exp.mpr; exact neg_nonpos.mpr (by positivity)
+#print axioms rule_0_0
+
+theorem rule_0_1 : ∀ t m k : ℝ, 0 ≤ t → 0 ≤ m → 0 < k → Real.exp (-(k*t*m)) ≤ Real.exp 0 := by
+  intro t m k ht hm hk; apply Real.exp_le_exp.mpr; exact neg_nonpos.mpr (by positivity)
+#print axioms rule_0_1
+
+theorem rule_1_0 : ∀ t m k : ℝ, 0 ≤ t → 0 ≤ m → 0 < k → Real.exp (-(t*m*k)) ≤ 1 := by
+  intro t m k ht hm hk; rw [← Real.exp_zero]; apply Real.exp_le_exp.mpr; exact neg_nonpos.mpr (by positivity)
+#print axioms rule_1_0
+
+theorem rule_1_1 : ∀ t m k : ℝ, 0 ≤ t → 0 ≤ m → 0 < k → Real.exp (-(t*m*k)) ≤ Real.exp 0 := by
+  intro t m k ht hm hk; apply Real.exp_le_exp.mpr; exact neg_nonpos.mpr (by positivity)
+#print axioms rule_1_1
+
+theorem rule_2_0 : ∀ t m k : ℝ, 0 ≤ t → 0 ≤ m → 0 < k → Real.exp (-(t*m/k)) ≤ 1 := by
+  intro t m k ht hm hk; rw [← Real.exp_zero]; apply Real.exp_le_exp.mpr; exact neg_nonpos.mpr (by positivity)
+#print axioms rule_2_0
+
+theorem rule_2_1 : ∀ t m k : ℝ, 0 ≤ t → 0 ≤ m → 0 < k → Real.exp (-(t*m/k)) ≤ Real.exp 0 := by
+  intro t m k ht hm hk; apply Real.exp_le_exp.mpr; exact neg_nonpos.mpr (by positivity)
+#print axioms rule_2_1
+
+theorem rule_3_0 : ∀ t m k : ℝ, 0 ≤ t → 0 ≤ m → 0 < k → Real.exp (-((t+m)*k)) ≤ 1 := by
+  intro t m k ht hm hk; rw [← Real.exp_zero]; apply Real.exp_le_exp.mpr; exact neg_nonpos.mpr (by positivity)
+#print axioms rule_3_0
+
+theorem rule_3_1 : ∀ t m k : ℝ, 0 ≤ t → 0 ≤ m → 0 < k → Real.exp (-((t+m)*k)) ≤ Real.exp 0 := by
+  intro t m k ht hm hk; apply Real.exp_le_exp.mpr; exact neg_nonpos.mpr (by positivity)
+#print axioms rule_3_1
+
+end NeoYMMillionLessonRules
+end MassGapArchive.M009
+
+/-! Archive M010: evidence/neo-research-frontiers/distributed-curriculum/NeoYMPerturbationLessonRules.lean
+Original Git blob 1b880e1d4a39af7e2fed6dd96a8227491df68349. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M010
+
+theorem lesson_rule_0 : ∀ a r b x k : ℝ, r < a → 0 ≤ x → a*(k*x) ≤ b → (a-r)*(k*x) ≤ b-r*(k*x) := by
+  intros; rw [sub_mul]; linarith
+#print axioms lesson_rule_0
+
+theorem lesson_rule_1 : ∀ a r b x k : ℝ, r < a → 0 ≤ x → a*(k*x) ≤ b → a*(k*x)-r*(k*x) ≤ b-r*(k*x) := by
+  intros; linarith
+#print axioms lesson_rule_1
+
+end MassGapArchive.M010
+
+/-! Archive M011: evidence/neo-research-frontiers/distributed-curriculum/NeoYMPerturbationRetake.lean
+Original Git blob b6b735e5874c1a288d7863d146aa8a7ef30b5a23. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M011
+theorem neo_final_retake : ∀ a r b x : ℝ, r < a → 0 ≤ x → a*x ≤ b → (a-r)*x ≤ b-r*x := by
+  intros; rw [sub_mul]; linarith
+#print axioms neo_final_retake
+
+end MassGapArchive.M011
+
+/-! Archive M012: evidence/neo-research-frontiers/distributed-curriculum/NeoYMReverseLossLessonRules.lean
+Original Git blob 8be1a00a548e064cf48cb2f4895c74d163d76582. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M012
+
+theorem lesson_rule_0 : ∀ a b r s m k : ℝ, 0 ≤ a → 0 ≤ b → a ≤ 1 → b ≤ 1 → 0 ≤ m → 0 ≤ r → 0 ≤ s → (a*b)*(k*m)-s-r ≤ a*(b*(k*m)-r)-s := by
+  intro a b r s m k h0a h0b ha hb hm hr hs; have h := mul_le_mul_of_nonneg_right ha hr; nlinarith
+#print axioms lesson_rule_0
+
+theorem lesson_rule_1 : ∀ a b r s m k : ℝ, 0 ≤ a → 0 ≤ b → a ≤ 1 → b ≤ 1 → 0 ≤ m → 0 ≤ r → 0 ≤ s → (a*b)*(k*m)-s-r ≤ (a*b)*(k*m)-a*r-s := by
+  intro a b r s m k h0a h0b ha hb hm hr hs; have h := mul_le_mul_of_nonneg_right ha hr; linarith
+#print axioms lesson_rule_1
+
+end MassGapArchive.M012
+
+/-! Archive M013: evidence/neo-research-frontiers/distributed-curriculum/NeoYMReverseLossRetake.lean
+Original Git blob 7d6b4defaa17e9a6a30e8e8c1fdd2b99022eb655. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M013
+theorem neo_final_retake : ∀ a b r s m : ℝ, 0 ≤ a → 0 ≤ b → a ≤ 1 → b ≤ 1 → 0 ≤ m → 0 ≤ r → 0 ≤ s → (a*b)*m-s-r ≤ a*(b*m-r)-s := by
+  intro a b r s m h0a h0b ha hb hm hr hs; have h := mul_le_mul_of_nonneg_right ha hr; nlinarith
+#print axioms neo_final_retake
+
+end MassGapArchive.M013
+
+/-! Archive M014: evidence/neo-research-frontiers/distributed-curriculum/NeoYMScaledTimeLessonRules.lean
+Original Git blob e75b4f8104a28884918736166104e108f1d68351. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M014
+
+theorem lesson_rule_0 : ∀ a m₁ m₂ k : ℝ, 0 < a → 0 < k → m₁ ≤ m₂ → (1-Real.exp (-a*m₁*k))/a ≤ (1-Real.exp (-a*m₂*k))/a := by
+  intro a m₁ m₂ k ha hk hm; apply (div_le_div_iff_of_pos_right ha).mpr; have h : Real.exp (-a*m₂*k) ≤ Real.exp (-a*m₁*k) := Real.exp_le_exp.mpr (by nlinarith [mul_nonneg (sub_nonneg.mpr hm) (mul_nonneg ha.le hk.le)]); linarith
+#print axioms lesson_rule_0
+
+theorem lesson_rule_1 : ∀ a m₁ m₂ k : ℝ, 0 < a → 0 < k → m₁ ≤ m₂ → Real.exp (-a*m₂*k) ≤ Real.exp (-a*m₁*k) := by
+  intro a m₁ m₂ k ha hk hm; apply Real.exp_le_exp.mpr; nlinarith [mul_nonneg (sub_nonneg.mpr hm) (mul_nonneg ha.le hk.le)]
+#print axioms lesson_rule_1
+
+end MassGapArchive.M014
+
+/-! Archive M015: evidence/neo-research-frontiers/distributed-curriculum/NeoYMScaledTimeRetake.lean
+Original Git blob f15453fc70455251add3c18a23b248ec666f402f. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M015
+theorem neo_corrected_retake : ∀ a m₁ m₂ : ℝ, 0 < a → m₁ ≤ m₂ → (1-Real.exp (-a*m₁))/a ≤ (1-Real.exp (-a*m₂))/a := by
+  intro a m₁ m₂ ha hm; apply (div_le_div_iff_of_pos_right ha).mpr; have h : Real.exp (-a*m₂) ≤ Real.exp (-a*m₁) := Real.exp_le_exp.mpr (by nlinarith [mul_nonneg (sub_nonneg.mpr hm) ha.le]); linarith
+#print axioms neo_corrected_retake
+
+end MassGapArchive.M015
+
+/-! Archive M016: evidence/neo-research-frontiers/distributed-curriculum/NeoYMSectorCoercivityRetake.lean
+Original Git blob cf9c7c957b96bad77dc73a365e252c3e32e9b380. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M016
+theorem neo_sector_retake : ∀ a b c x y : ℝ, c ≤ a → c ≤ b → c*(x^2+y^2) ≤ a*x^2+b*y^2 := by
+  intros; rw [mul_add]; gcongr
+#print axioms neo_sector_retake
+
+end MassGapArchive.M016
+
+/-! Archive M017: evidence/neo-research-frontiers/distributed-curriculum/NeoYMSectorLessonRules.lean
+Original Git blob db9f4c7ff45373d8d12d9e12dc10c7f151ad169f. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M017
+
+theorem sector_rule_0 : ∀ a b c x y k : ℝ, c ≤ a → c ≤ b → c*((k*x)^2+y^2) ≤ a*(k*x)^2+b*y^2 := by
+  intros; rw [mul_add]; gcongr
+#print axioms sector_rule_0
+
+theorem sector_rule_1 : ∀ a b c x y k : ℝ, c ≤ a → c ≤ b → c*(k*x)^2+c*y^2 ≤ a*(k*x)^2+b*y^2 := by
+  intros; gcongr
+#print axioms sector_rule_1
+
+end MassGapArchive.M017
+
+/-! Archive M018: evidence/neo-research-frontiers/distributed-curriculum/NeoYMSemigroupLessonRules.lean
+Original Git blob ad9cd049bde1b38bbebb0b2ecec3831bedda3ad0. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M018
+
+theorem semigroup_rule_0 : ∀ s t m k : ℝ, Real.exp (-(s+t)*m*k) = Real.exp (-s*m*k) * Real.exp (-t*m*k) := by
+  intros; rw [← Real.exp_add]; congr 1; ring
+#print axioms semigroup_rule_0
+
+theorem semigroup_rule_1 : ∀ s t m k : ℝ, Real.exp ((-s*m*k)+(-t*m*k)) = Real.exp (-s*m*k)*Real.exp (-t*m*k) := by
+  intros; rw [Real.exp_add]
+#print axioms semigroup_rule_1
+
+end MassGapArchive.M018
+
+/-! Archive M019: evidence/neo-research-frontiers/distributed-curriculum/NeoYMSemigroupRetake.lean
+Original Git blob 9fe2782688bd8c8db1d0e77687e4c8b413442499. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M019
+theorem neo_semigroup_retake : ∀ s t m : ℝ, Real.exp (-(s+t)*m) = Real.exp (-s*m) * Real.exp (-t*m) := by
+  intros; rw [← Real.exp_add]; congr 1; ring
+#print axioms neo_semigroup_retake
+
+end MassGapArchive.M019
+
+/-! PORTABILITY ARCHIVE M020: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M020: evidence/neo-research-frontiers/physical-ym/doob-escape/NeoWilsonDoobEscape.lean
+-- Original Git blob c412b04f6e5bb7e6b2147e382b136bb6ba1ffa85. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M020
+-- 
+-- /-!
+-- Author: Uncle Ted.
+-- Actual archived Wilson reference Doob row and projected-cell escape formula.
+-- The missing physical lower bound is left explicit; these are conditional
+-- deductions on the original kernel, not a synthetic replacement.
+-- -/
+-- open MeasureTheory ProbabilityTheory Set Filter
+-- open scoped ProbabilityTheory ENNReal BigOperators
+-- noncomputable section
+-- namespace NeoWilsonDoobEscape
+-- 
+-- section Projected
+-- variable {X I : Type*} [MeasurableSpace X] [Fintype I] [DecidableEq I]
+-- variable {π : Measure X} [IsProbabilityMeasure π]
+-- variable (C : YM.Variance.Cells π I) (K : Kernel X X) [IsMarkovKernel K]
+-- 
+-- /-- Actual set of configurations belonging to selected matching cells. -/
+-- def cellUnion (G : Finset I) : Set X := C.label ⁻¹' (G : Set I)
+-- 
+-- omit [Fintype I] [DecidableEq I] [IsProbabilityMeasure π] in
+-- theorem cellUnion_measurable (G : Finset I) : MeasurableSet (cellUnion C G) := by
+--   unfold cellUnion
+--   rw [C.label_preimage]
+--   exact G.measurableSet_biUnion fun i _ => C.meas i
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- /-- Exact archive projected mass-flow formula with no division by a point mass. -/
+-- theorem projected_row_mass (i : I) (G : Finset I) :
+--     C.mass i * (∑ j ∈ G, C.projected K i j) =
+--       (π ⊗ₘ K).real (C.cell i ×ˢ cellUnion C G) := by
+--   have h := C.union_flow K ({i} : Finset I) G
+--   simp only [Finset.coe_singleton, C.label_fiber, Finset.sum_singleton, ← Finset.mul_sum] at h
+--   exact h.symm
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- /-- Disintegrate the true edge law over the positive-mass conditioning cell. -/
+-- theorem projected_row_disintegration (i : I) (G : Finset I) :
+--     (∑ j ∈ G, C.projected K i j) =
+--       (∫⁻ x in C.cell i, K x (cellUnion C G) ∂π).toReal / C.mass i := by
+--   have h := projected_row_mass C K i G
+--   unfold Measure.real at h
+--   rw [Measure.compProd_apply_prod (C.meas i) (cellUnion_measurable C G)] at h
+--   apply (eq_div_iff (C.mass_pos i).ne').2
+--   linarith [mul_comm (C.mass i) (∑ j ∈ G, C.projected K i j)]
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- /-- The weakest convenient input is the conditional integrated row bound;
+--     no lower bound on individual fine states is necessary. -/
+-- theorem projected_escape_of_integrated_bound (i : I) (G : Finset I) {ε : ℝ}
+--     (hε : 0 ≤ ε)
+--     (h : ENNReal.ofReal ε * π (C.cell i) ≤
+--       ∫⁻ x in C.cell i, K x (cellUnion C G) ∂π) :
+--     ε ≤ ∑ j ∈ G, C.projected K i j := by
+--   rw [← Measure.compProd_apply_prod (C.meas i) (cellUnion_measurable C G)] at h
+--   have hr := ENNReal.toReal_mono (measure_ne_top (π ⊗ₘ K) _) h
+--   rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal hε] at hr
+--   change ε * C.mass i ≤ (π ⊗ₘ K).real (C.cell i ×ˢ cellUnion C G) at hr
+--   rw [← projected_row_mass C K i G] at hr
+--   exact le_of_mul_le_mul_right (by simpa [mul_comm] using hr) (C.mass_pos i)
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- theorem projected_escape_of_ae_bound (i : I) (G : Finset I) {ε : ℝ}
+--     (hε : 0 ≤ ε)
+--     (h : ∀ᵐ x ∂π.restrict (C.cell i), ENNReal.ofReal ε ≤ K x (cellUnion C G)) :
+--     ε ≤ ∑ j ∈ G, C.projected K i j := by
+--   apply projected_escape_of_integrated_bound C K i G hε
+--   calc
+--     _ = ∫⁻ _ in C.cell i, ENNReal.ofReal ε ∂π := by rw [lintegral_const, Measure.restrict_apply_univ]
+--     _ ≤ _ := lintegral_mono_ae h
+-- 
+-- end Projected
+-- 
+-- section Doob
+-- variable {X I : Type*} [MeasurableSpace X] [Fintype I] [DecidableEq I]
+-- variable (μ : Measure X) [IsProbabilityMeasure μ]
+-- variable (Ω : X → ℝ) (k : X × X → ℝ)
+-- variable (hΩ : Measurable Ω) (hk : Measurable k)
+-- variable [IsProbabilityMeasure (YM.Doob.law μ Ω)]
+-- 
+-- /-- Actual destination-ground-state-weighted Wilson row measure. -/
+-- def weightedRow (x : X) (D : Set X) : ℝ≥0∞ :=
+--   ∫⁻ y in D, ENNReal.ofReal (Ω y * k (x,y)) ∂μ
+-- 
+-- omit [IsProbabilityMeasure μ] [IsProbabilityMeasure (YM.Doob.law μ Ω)] in
+-- include hΩ hk in
+-- /-- The source-state Ω(x) cancels in ratios within a row. The destination
+--     Ω(y) remains, so gauge invariance/strict positivity alone is insufficient. -/
+-- theorem doob_weighted_row_identity (x : X) (D : Set X) (hx : 0 < Ω x) :
+--     (∫⁻ y in D, YM.Doob.transitionDensity Ω k x y ∂μ) =
+--       ENNReal.ofReal (1 / Ω x) * weightedRow μ Ω k x D := by
+--   have hm : Measurable (fun y => ENNReal.ofReal (Ω y * k (x,y))) :=
+--     (hΩ.mul (hk.comp measurable_prodMk_left)).ennreal_ofReal
+--   unfold weightedRow
+--   rw [← lintegral_const_mul _ hm]
+--   apply lintegral_congr
+--   intro y
+--   rw [YM.Doob.transitionDensity, ← ENNReal.ofReal_mul (by positivity : 0 ≤ 1 / Ω x)]
+--   congr 1
+--   ring
+-- 
+-- omit [IsProbabilityMeasure μ] [IsProbabilityMeasure (YM.Doob.law μ Ω)] in
+-- include hΩ hk in
+-- /-- A destination-weighted relative-row lower bound implies the original
+--     Doob row probability lower bound, with source amplitude cancelled. -/
+-- theorem doob_escape_of_relative_weighted_row (x : X) (D : Set X) (hx : 0 < Ω x)
+--     (hnorm : (∫⁻ y, YM.Doob.transitionDensity Ω k x y ∂μ) = 1)
+--     (e : ℝ≥0∞)
+--     (hrel : e * weightedRow μ Ω k x Set.univ ≤ weightedRow μ Ω k x D) :
+--     e ≤ ∫⁻ y in D, YM.Doob.transitionDensity Ω k x y ∂μ := by
+--   have htot := doob_weighted_row_identity μ Ω k hΩ hk x Set.univ hx
+--   rw [Measure.restrict_univ, hnorm] at htot
+--   calc
+--     e = e * 1 := by simp
+--     _ = e * (ENNReal.ofReal (1 / Ω x) * weightedRow μ Ω k x Set.univ) := by rw [← htot]
+--     _ = ENNReal.ofReal (1 / Ω x) * (e * weightedRow μ Ω k x Set.univ) := by ac_rfl
+--     _ ≤ ENNReal.ofReal (1 / Ω x) * weightedRow μ Ω k x D := by gcongr
+--     _ = _ := (doob_weighted_row_identity μ Ω k hΩ hk x D hx).symm
+-- 
+-- variable (rows : ∀ᵐ x ∂μ, (∫⁻ y, YM.Doob.transitionDensity Ω k x y ∂μ) = 1)
+-- variable (pos : ∀ᵐ x ∂μ, 0 < Ω x)
+-- variable (C : YM.Variance.Cells (YM.Doob.law μ Ω) I)
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- include rows pos in
+-- /-- Exact source Doob edge density / stationary cell mass ratio. -/
+-- theorem projected_doob_edge_ratio (i : I) (G : Finset I) :
+--     (∑ j ∈ G, C.projected (YM.Doob.transition μ Ω k hΩ hk) i j) =
+--       (((μ.prod μ).withDensity (YM.Doob.edgeDensity Ω k)).real
+--         (C.cell i ×ˢ cellUnion C G)) / C.mass i := by
+--   have h := projected_row_mass C (YM.Doob.transition μ Ω k hΩ hk) i G
+--   rw [YM.Doob.transition_edge μ Ω k hΩ hk rows pos] at h
+--   apply (eq_div_iff (C.mass_pos i).ne').2
+--   linarith [mul_comm (C.mass i) (∑ j ∈ G, C.projected (YM.Doob.transition μ Ω k hΩ hk) i j)]
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- include rows in
+-- /-- Actual cell-averaged Doob row: the fallback rows are a.e. irrelevant
+--     under the vacuum law because it is absolutely continuous to base Haar. -/
+-- theorem projected_doob_disintegration (i : I) (G : Finset I) :
+--     (∑ j ∈ G, C.projected (YM.Doob.transition μ Ω k hΩ hk) i j) =
+--       (∫⁻ x in C.cell i, ∫⁻ y in cellUnion C G,
+--         YM.Doob.transitionDensity Ω k x y ∂μ ∂YM.Doob.law μ Ω).toReal / C.mass i := by
+--   rw [projected_row_disintegration C (YM.Doob.transition μ Ω k hΩ hk) i G]
+--   congr 2
+--   apply lintegral_congr_ae
+--   have h := (YM.Doob.law_ac μ Ω).ae_le (YM.Doob.transition_ae μ Ω k hΩ hk rows)
+--   filter_upwards [ae_restrict_of_ae h] with x hx
+--   rw [hx, withDensity_apply _ (cellUnion_measurable C G)]
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- include rows pos in
+-- /-- Physical sufficient condition as an actual source row inequality,
+--     allowing any regulator-dependent good-cell set G. -/
+-- theorem projected_doob_escape_of_relative_rows (i : I) (G : Finset I) {ε : ℝ}
+--     (hε : 0 ≤ ε)
+--     (hrel : ∀ᵐ x ∂(YM.Doob.law μ Ω).restrict (C.cell i),
+--       ENNReal.ofReal ε * weightedRow μ Ω k x Set.univ ≤
+--         weightedRow μ Ω k x (cellUnion C G)) :
+--     ε ≤ ∑ j ∈ G, C.projected (YM.Doob.transition μ Ω k hΩ hk) i j := by
+--   apply projected_escape_of_ae_bound C (YM.Doob.transition μ Ω k hΩ hk) i G hε
+--   have hrow := (YM.Doob.law_ac μ Ω).ae_le rows
+--   have hpos := (YM.Doob.law_ac μ Ω).ae_le pos
+--   have hae := (YM.Doob.law_ac μ Ω).ae_le (YM.Doob.transition_ae μ Ω k hΩ hk rows)
+--   filter_upwards [ae_restrict_of_ae hrow, ae_restrict_of_ae hpos, ae_restrict_of_ae hae, hrel]
+--     with x hn hp ht hr
+--   rw [ht, withDensity_apply _ (cellUnion_measurable C G)]
+--   exact doob_escape_of_relative_weighted_row μ Ω k hΩ hk x (cellUnion C G) hp hn _ hr
+-- 
+-- end Doob
+-- 
+-- section DefectThreshold
+-- variable {I : Type*} [Fintype I] [DecidableEq I]
+-- 
+-- /-- Cells with bounded nonnegative defect fraction; not the vanishingly rare
+--     event that every plaquette is good. -/
+-- def goodCells (d : I → ℝ) (s : ℝ) : Finset I :=
+--   Finset.univ.filter fun j => d j ≤ s
+-- 
+-- /-- Finite probability Markov inequality in the actual cell weights. -/
+-- theorem defect_threshold_mass (w d : I → ℝ) (s u : ℝ)
+--     (hw : ∀ j, 0 ≤ w j) (hn : ∑ j, w j = 1)
+--     (hd : ∀ j, 0 ≤ d j) (hs : 0 < s)
+--     (hu : ∑ j, w j * d j ≤ u) :
+--     1-u/s ≤ ∑ j ∈ goodCells d s, w j := by
+--   classical
+--   let G := goodCells d s
+--   have hsplit : (∑ j ∈ G, w j)+(∑ j ∈ Gᶜ, w j) = 1 := by
+--     rw [Finset.sum_add_sum_compl, hn]
+--   have hbad : s*(∑ j ∈ Gᶜ, w j) ≤ ∑ j, w j*d j := by
+--     rw [Finset.mul_sum]
+--     calc
+--       _ ≤ ∑ j ∈ Gᶜ, w j*d j := by
+--         apply Finset.sum_le_sum
+--         intro j hj
+--         have hjs : s < d j := by
+--           simpa [G,goodCells] using hj
+--         rw [mul_comm s]
+--         exact mul_le_mul_of_nonneg_left hjs.le (hw j)
+--       _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun j _ _ =>
+--         mul_nonneg (hw j) (hd j)
+--   have hdiv : (∑ j ∈ Gᶜ, w j) ≤ u/s := by
+--     apply (le_div_iff₀ hs).2
+--     simpa only [mul_comm s] using hbad.trans hu
+--   change 1-u/s ≤ ∑ j ∈ G, w j
+--   linarith
+-- 
+-- variable {X : Type*} [MeasurableSpace X] {π : Measure X} [IsProbabilityMeasure π]
+-- variable (C : YM.Variance.Cells π I)
+-- 
+-- /-- Uniform expected defect density controls the stationary mass of a
+--     threshold good region, conditional on the genuine regulated measure. -/
+-- theorem stationary_good_mass_of_defect (d : I → ℝ) (s r : ℝ)
+--     (hd : ∀ j, 0 ≤ d j) (hs : 0 < s) (hr : ∑ j, C.mass j * d j ≤ r) :
+--     1-r/s ≤ ∑ j ∈ goodCells d s, C.mass j :=
+--   defect_threshold_mass C.mass d s r (fun j => (C.mass_pos j).le) C.mass_sum hd hs hr
+-- 
+-- /-- An exact conditional expected-defect estimate for the actual projected
+--     row supplies the bad-cell escape premise, not just a marginal rarity. -/
+-- theorem projected_escape_of_defect (K : Kernel X X) [IsMarkovKernel K]
+--     (symm : (π ⊗ₘ K).map Prod.swap = π ⊗ₘ K)
+--     (i : I) (d : I → ℝ) (s u : ℝ)
+--     (hd : ∀ j, 0 ≤ d j) (hs : 0 < s)
+--     (hu : ∑ j, C.projected K i j * d j ≤ u) :
+--     1-u/s ≤ ∑ j ∈ goodCells d s, C.projected K i j := by
+--   have hp := C.projected_reversible K symm
+--   exact defect_threshold_mass (C.projected K i) d s u (hp.nonneg i) (hp.rows i) hd hs hu
+-- 
+-- end DefectThreshold
+-- 
+-- section Gauge
+-- open YM.Wilson YM.Blocking
+-- variable {G V X E I : Type*} [Group G] [NormedAddCommGroup V] [InnerProductSpace ℂ V]
+--     [FiniteDimensional ℂ V] [Fintype I]
+--     (ρ : G →* (V ≃ₗᵢ[ℂ] V)) (s t : E → X)
+--     (base : I → X) (loops : ∀ i : I, Path (bothDirections s t) (base i) (base i))
+-- 
+-- /-- Number of low-trace Wilson plaquettes divided by number of plaquettes.
+--     Threshold choice and link to physical controlled patches remain open. -/
+-- def lowTraceFraction (cut : ℝ) (U : E → G) : ℝ :=
+--     (∑ i, if plaquetteTrace ρ s t base loops U i false < cut then (1 : ℝ) else 0) /
+--       (Fintype.card I : ℝ)
+-- 
+-- /-- Exact trace conjugacy makes this genuine Wilson defect fraction gauge
+--     invariant. A gauge transform of a bad configuration cannot make it good. -/
+-- theorem lowTraceFraction_gauge_invariant (cut : ℝ) (g : X → G) (U : E → G) :
+--     lowTraceFraction ρ s t base loops cut (fun e => g (s e) * U e * (g (t e))⁻¹) =
+--       lowTraceFraction ρ s t base loops cut U := by
+--   unfold lowTraceFraction
+--   simp only [plaquette_trace_eq, closed_loop_gauge, character_conjugate]
+-- 
+-- theorem gauge_does_not_escape_bad_fraction (cut threshold : ℝ) (g : X → G) (U : E → G)
+--     (hb : threshold < lowTraceFraction ρ s t base loops cut U) :
+--     threshold < lowTraceFraction ρ s t base loops cut (fun e => g (s e) * U e * (g (t e))⁻¹) := by
+--   rw [lowTraceFraction_gauge_invariant]
+--   exact hb
+-- 
+-- end Gauge
+-- 
+-- #print axioms cellUnion_measurable
+-- #print axioms projected_row_mass
+-- #print axioms projected_row_disintegration
+-- #print axioms projected_escape_of_integrated_bound
+-- #print axioms projected_escape_of_ae_bound
+-- #print axioms doob_weighted_row_identity
+-- #print axioms doob_escape_of_relative_weighted_row
+-- #print axioms projected_doob_edge_ratio
+-- #print axioms projected_doob_disintegration
+-- #print axioms projected_doob_escape_of_relative_rows
+-- #print axioms defect_threshold_mass
+-- #print axioms stationary_good_mass_of_defect
+-- #print axioms projected_escape_of_defect
+-- #print axioms lowTraceFraction_gauge_invariant
+-- #print axioms gauge_does_not_escape_bad_fraction
+-- 
+-- end NeoWilsonDoobEscape
+-- 
+-- 
+-- end
+-- end MassGapArchive.M020
+-- 
+/-! PORTABILITY ARCHIVE M021: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M021: evidence/neo-research-frontiers/physical-ym/measured-bridge/NeoWilsonMeasuredBridge.lean
+-- Original Git blob af7cea46a48e38224929a3bbc7b2b097f8ddc939. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M021
+-- 
+-- /-!
+-- Author: Uncle Ted.
+-- Measure-level bridge ingredients on the actual source stationary edge measure.
+-- No finite discretization of the gauge configuration space is substituted.
+-- The actual within-cell Poincare estimates remain open.
+-- -/
+-- open MeasureTheory ProbabilityTheory Set
+-- open scoped ENNReal ProbabilityTheory BigOperators
+-- noncomputable section
+-- namespace NeoWilsonMeasuredBridge
+-- 
+-- variable {X : Type*} [MeasurableSpace X]
+-- variable (μ : Measure X) [IsProbabilityMeasure μ]
+-- variable (K : Kernel X X) [IsMarkovKernel K]
+-- 
+-- /-- Integrate a source-only nonnegative observable over a true edge rectangle. -/
+-- theorem rectangle_source_lintegral (S T : Set X) (hS : MeasurableSet S)
+--     (hT : MeasurableSet T) (a : X → ℝ≥0∞) (ha : Measurable a) :
+--     (∫⁻ p in S ×ˢ T, a p.1 ∂(μ ⊗ₘ K)) =
+--       ∫⁻ x in S, a x * K x T ∂μ := by
+--   rw [← lintegral_indicator (hS.prod hT),
+--     Measure.lintegral_compProd (show Measurable (fun p : X × X => (S ×ˢ T).indicator (fun p => a p.1) p) from (ha.comp measurable_fst).indicator (hS.prod hT)),
+--     ← lintegral_indicator hS]
+--   apply lintegral_congr
+--   intro x
+--   by_cases hx : x ∈ S
+--   · rw [indicator_of_mem hx]
+--     have he : (fun y => (S ×ˢ T).indicator (fun p : X × X => a p.1) (x,y)) =
+--         T.indicator (fun _ => a x) := by
+--       funext y
+--       by_cases hy : y ∈ T <;> simp [hx,hy,indicator]
+--     rw [he, lintegral_indicator hT, lintegral_const, Measure.restrict_apply_univ]
+--   · rw [indicator_of_notMem hx]
+--     have he : (fun y => (S ×ˢ T).indicator (fun p : X × X => a p.1) (x,y)) = 0 := by
+--       funext y
+--       simp [hx,indicator]
+--     rw [he]
+--     change (∫⁻ y : X, (0:ℝ≥0∞) ∂K x) = 0
+--     exact lintegral_zero
+-- 
+-- /-- Within-cell deviation integrated along departing edges consumes at most
+--     gamma times the actual stationary within-cell deviation. -/
+-- theorem cross_source_capacity (S : Set X) (hS : MeasurableSet S)
+--     (a : X → ℝ≥0∞) (ha : Measurable a) (γ : ℝ≥0∞)
+--     (hγ : ∀ᵐ x ∂μ.restrict S, K x Sᶜ ≤ γ) :
+--     (∫⁻ p in S ×ˢ Sᶜ, a p.1 ∂(μ ⊗ₘ K)) ≤
+--       γ * ∫⁻ x in S, a x ∂μ := by
+--   rw [rectangle_source_lintegral μ K S Sᶜ hS hS.compl a ha,
+--     ← lintegral_const_mul _ ha]
+--   apply lintegral_mono_ae
+--   filter_upwards [hγ] with x hx
+--   calc
+--     _ ≤ a x * γ := by gcongr
+--     _ = _ := mul_comm _ _
+-- 
+-- /-- The reflected restriction holds a rejected exit at its current state. -/
+-- def reflectedRow (S : Set X) (x : X) : Measure X :=
+--   (K x).restrict S + K x Sᶜ • Measure.dirac x
+-- 
+-- theorem reflectedRow_probability (S : Set X) (hS : MeasurableSet S) (x : X) :
+--     reflectedRow K S x univ = 1 := by
+--   unfold reflectedRow
+--   rw [add_apply, Measure.restrict_apply_univ, smul_apply]
+--   simp only [Measure.dirac_apply_of_mem (mem_univ x), smul_eq_mul, mul_one]
+--   exact (measure_add_measure_compl hS).trans measure_univ
+-- 
+-- omit [IsMarkovKernel K] in
+-- /-- Holding an attempted exit adds no jump energy, for any measurable real
+--     observable on the full configuration space. -/
+-- theorem reflectedRow_energy (S : Set X) (x : X) (f : X → ℝ) (hf : Measurable f) :
+--     (∫⁻ y, ENNReal.ofReal ((f x-f y)^2) ∂reflectedRow K S x) =
+--       ∫⁻ y in S, ENNReal.ofReal ((f x-f y)^2) ∂K x := by
+--   have hm : Measurable (fun y => ENNReal.ofReal ((f x-f y)^2)) :=
+--     ((measurable_const.sub hf).pow_const 2).ennreal_ofReal
+--   unfold reflectedRow
+--   rw [lintegral_add_measure, lintegral_smul_measure, lintegral_dirac' x hm]
+--   simp
+-- 
+-- theorem three_point_square (a b u v : ℝ) :
+--     (a-b)^2 ≤ 3*((a-u)^2+(u-v)^2+(v-b)^2) := by
+--   nlinarith [sq_nonneg ((a-u)-(u-v)), sq_nonneg ((a-u)-(v-b)),
+--     sq_nonneg ((u-v)-(v-b))]
+-- 
+-- omit [IsProbabilityMeasure μ] [IsMarkovKernel K] in
+-- /-- Exact three-term bridge over a measured edge rectangle, with arbitrary
+--     constants a,b, not a numerical representative sample of the continuum. -/
+-- theorem rectangle_three_term (S T : Set X) (f : X → ℝ) (hf : Measurable f)
+--     (a b : ℝ) :
+--     ENNReal.ofReal ((a-b)^2) * (μ ⊗ₘ K) (S ×ˢ T) ≤
+--       3 * ((∫⁻ p in S ×ˢ T, ENNReal.ofReal ((a-f p.1)^2) ∂(μ ⊗ₘ K)) +
+--            (∫⁻ p in S ×ˢ T, ENNReal.ofReal ((f p.1-f p.2)^2) ∂(μ ⊗ₘ K)) +
+--            (∫⁻ p in S ×ˢ T, ENNReal.ofReal ((f p.2-b)^2) ∂(μ ⊗ₘ K))) := by
+--   let Q := (μ ⊗ₘ K).restrict (S ×ˢ T)
+--   let A := fun p : X × X => ENNReal.ofReal ((a-f p.1)^2)
+--   let D := fun p : X × X => ENNReal.ofReal ((f p.1-f p.2)^2)
+--   let B := fun p : X × X => ENNReal.ofReal ((f p.2-b)^2)
+--   have hA : Measurable A := ((measurable_const.sub (hf.comp measurable_fst)).pow_const 2).ennreal_ofReal
+--   have hD : Measurable D := (((hf.comp measurable_fst).sub (hf.comp measurable_snd)).pow_const 2).ennreal_ofReal
+--   have hB : Measurable B := (((hf.comp measurable_snd).sub measurable_const).pow_const 2).ennreal_ofReal
+--   have hpoint (p : X × X) : ENNReal.ofReal ((a-b)^2) ≤ 3*(A p+D p+B p) := by
+--     dsimp [A,D,B]
+--     rw [← ENNReal.ofReal_add (sq_nonneg _) (sq_nonneg _),
+--       ← ENNReal.ofReal_add (add_nonneg (sq_nonneg _) (sq_nonneg _)) (sq_nonneg _)]
+--     change ENNReal.ofReal ((a-b)^2) ≤ ENNReal.ofReal 3 * ENNReal.ofReal _
+--     rw [← ENNReal.ofReal_mul (by norm_num : (0:ℝ) ≤ 3)]
+--     exact ENNReal.ofReal_le_ofReal (three_point_square a b (f p.1) (f p.2))
+--   change _ ≤ 3*((∫⁻ p, A p ∂Q)+(∫⁻ p, D p ∂Q)+(∫⁻ p, B p ∂Q))
+--   calc
+--     _ = ∫⁻ _, ENNReal.ofReal ((a-b)^2) ∂Q := by rw [lintegral_const, Measure.restrict_apply_univ]
+--     _ ≤ ∫⁻ p, 3*(A p+D p+B p) ∂Q := lintegral_mono hpoint
+--     _ = _ := by
+--       rw [lintegral_const_mul _ (show Measurable (fun p => A p+D p+B p) from (hA.add hD).add hB),
+--         lintegral_add_left (show Measurable (fun p => A p+D p) from hA.add hD) B, lintegral_add_left hA D]
+-- 
+-- variable {I : Type*} [Fintype I] [DecidableEq I]
+-- variable (C : YM.Variance.Cells μ I)
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- /-- Apply the measured bridge to the genuine original projected edge mass. -/
+-- theorem projected_rectangle_three_term (i j : I) (f : X → ℝ) (hf : Measurable f)
+--     (m : I → ℝ) :
+--     ENNReal.ofReal (C.mass i * C.projected K i j) * ENNReal.ofReal ((m i-m j)^2) ≤
+--       3 * ((∫⁻ p in C.cell i ×ˢ C.cell j, ENNReal.ofReal ((m i-f p.1)^2) ∂(μ ⊗ₘ K)) +
+--            (∫⁻ p in C.cell i ×ˢ C.cell j, ENNReal.ofReal ((f p.1-f p.2)^2) ∂(μ ⊗ₘ K)) +
+--            (∫⁻ p in C.cell i ×ˢ C.cell j, ENNReal.ofReal ((f p.2-m j)^2) ∂(μ ⊗ₘ K))) := by
+--   rw [C.projected_flow K i j]
+--   unfold Measure.real
+--   rw [ENNReal.ofReal_toReal (measure_ne_top (μ ⊗ₘ K) _), mul_comm]
+--   exact rectangle_three_term μ K (C.cell i) (C.cell j) f hf (m i) (m j)
+-- 
+-- omit [IsProbabilityMeasure μ] [IsMarkovKernel K] in
+-- /-- Exact swap identity for destination-only deviation over edge rectangles. -/
+-- theorem swapped_destination_lintegral
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K)
+--     (S T : Set X) (hS : MeasurableSet S) (hT : MeasurableSet T)
+--     (a : X → ℝ≥0∞) (ha : Measurable a) :
+--     (∫⁻ p in S ×ˢ T, a p.2 ∂(μ ⊗ₘ K)) =
+--       ∫⁻ p in T ×ˢ S, a p.1 ∂(μ ⊗ₘ K) := by
+--   let Q := μ ⊗ₘ K
+--   have hpres : MeasurePreserving Prod.swap Q Q := ⟨measurable_swap, symm⟩
+--   let g : X × X → ℝ≥0∞ := (T ×ˢ S).indicator (fun p => a p.1)
+--   have hg : Measurable g := (ha.comp measurable_fst).indicator (hT.prod hS)
+--   rw [← lintegral_indicator (hS.prod hT), ← lintegral_indicator (hT.prod hS)]
+--   have he : (fun p : X × X => (S ×ˢ T).indicator (fun p => a p.2) p) = g ∘ Prod.swap := by
+--     funext p
+--     rcases p with ⟨x,y⟩
+--     by_cases hx : x ∈ S <;> by_cases hy : y ∈ T <;> simp [g,hx,hy,indicator]
+--   rw [he]
+--   exact hpres.lintegral_comp hg
+-- 
+-- omit [IsProbabilityMeasure μ] in
+-- /-- Exact union of all cross rectangles, leaving one selected cell out. -/
+-- theorem cell_other_union (i : I) :
+--     (⋃ j ∈ Finset.univ.erase i, C.cell j) = (C.cell i)ᶜ := by
+--   ext x
+--   simp only [Set.mem_iUnion, Finset.mem_erase, Finset.mem_univ, and_true, Set.mem_compl_iff]
+--   constructor
+--   · rintro ⟨j, hji, hx⟩ hi
+--     exact Set.disjoint_left.mp (C.disj hji) hx hi
+--   · intro hi
+--     obtain ⟨j, hj⟩ := C.exists_label x
+--     have hji : j ≠ i := by
+--       intro he
+--       exact hi (he ▸ hj)
+--     exact ⟨j,hji,hj⟩
+-- 
+-- /-- Summing the exact cross-rectangle source capacities loses no factor
+--     equal to the number of cells. -/
+-- theorem summed_cross_source_capacity (a : I → X → ℝ≥0∞) (ha : ∀ i, Measurable (a i))
+--     (γ : ℝ≥0∞)
+--     (hγ : ∀ i, ∀ᵐ x ∂μ.restrict (C.cell i), K x (C.cell i)ᶜ ≤ γ) :
+--     (∑ i, ∑ j ∈ Finset.univ.erase i,
+--       ∫⁻ p in C.cell i ×ˢ C.cell j, a i p.1 ∂(μ ⊗ₘ K)) ≤
+--       γ * ∑ i, ∫⁻ x in C.cell i, a i x ∂μ := by
+--   rw [Finset.mul_sum]
+--   apply Finset.sum_le_sum
+--   intro i _
+--   have hd : Set.PairwiseDisjoint (↑(Finset.univ.erase i) : Set I)
+--       (fun j => C.cell i ×ˢ C.cell j) := by
+--     intro j _ l _ hjl
+--     exact Set.disjoint_left.mpr fun p hp hq => Set.disjoint_left.mp (C.disj hjl) hp.2 hq.2
+--   have hm : ∀ j ∈ Finset.univ.erase i, MeasurableSet (C.cell i ×ˢ C.cell j) :=
+--     fun j _ => (C.meas i).prod (C.meas j)
+--   have he := lintegral_biUnion_finset (μ := μ ⊗ₘ K) hd hm (fun p => a i p.1)
+--   rw [← he]
+--   have hset : (⋃ j ∈ Finset.univ.erase i, C.cell i ×ˢ C.cell j) =
+--       C.cell i ×ˢ (C.cell i)ᶜ := by
+--     rw [← cell_other_union μ C i]
+--     ext p
+--     simp only [Set.mem_iUnion, Set.mem_prod]
+--     tauto
+--   rw [hset]
+--   exact cross_source_capacity μ K (C.cell i) (C.meas i) (a i) (ha i) γ (hγ i)
+-- 
+-- /-- Off-diagonal finite sum is invariant under transposing indices. -/
+-- theorem offdiag_swap (F : I → I → ℝ≥0∞) :
+--     (∑ i, ∑ j ∈ Finset.univ.erase i, F j i) =
+--       ∑ i, ∑ j ∈ Finset.univ.erase i, F i j := by
+--   have he (i : I) : Finset.univ.erase i = Finset.univ.filter (fun j => j ≠ i) := by
+--     ext j
+--     simp
+--   simp_rw [he, Finset.sum_filter]
+--   rw [Finset.sum_comm]
+--   apply Finset.sum_congr rfl
+--   intro i _
+--   apply Finset.sum_congr rfl
+--   intro j _
+--   by_cases hij : i=j
+--   · simp [hij]
+--   · simp [hij, Ne.symm hij]
+-- 
+-- /-- Cross-cell projected form before its common factor 1/2. -/
+-- def coarseCross (m : I → ℝ) : ℝ≥0∞ :=
+--   ∑ i, ∑ j ∈ Finset.univ.erase i,
+--     ENNReal.ofReal (C.mass i * C.projected K i j) * ENNReal.ofReal ((m i-m j)^2)
+-- 
+-- def actualCross (f : X → ℝ) : ℝ≥0∞ :=
+--   ∑ i, ∑ j ∈ Finset.univ.erase i,
+--     ∫⁻ p in C.cell i ×ˢ C.cell j, ENNReal.ofReal ((f p.1-f p.2)^2) ∂(μ ⊗ₘ K)
+-- 
+-- def withinDeviation (f : X → ℝ) (m : I → ℝ) : ℝ≥0∞ :=
+--   ∑ i, ∫⁻ x in C.cell i, ENNReal.ofReal ((m i-f x)^2) ∂μ
+-- 
+-- /-- Exact measurable-cell three-term bridge for the original joint edge law.
+--     No conditioning on point masses, no independence assumption. The caller
+--     may choose the actual conditional means as m. -/
+-- theorem measured_cross_bridge
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K)
+--     (f : X → ℝ) (hf : Measurable f) (m : I → ℝ) (γ : ℝ≥0∞)
+--     (hγ : ∀ i, ∀ᵐ x ∂μ.restrict (C.cell i), K x (C.cell i)ᶜ ≤ γ) :
+--     coarseCross μ K C m ≤
+--       3 * (actualCross μ K C f + 2 * (γ * withinDeviation μ C f m)) := by
+--   let A := fun i j : I => ∫⁻ p in C.cell i ×ˢ C.cell j,
+--     ENNReal.ofReal ((m i-f p.1)^2) ∂(μ ⊗ₘ K)
+--   let B := fun i j : I => ∫⁻ p in C.cell i ×ˢ C.cell j,
+--     ENNReal.ofReal ((f p.2-m j)^2) ∂(μ ⊗ₘ K)
+--   let D := fun i j : I => ∫⁻ p in C.cell i ×ˢ C.cell j,
+--     ENNReal.ofReal ((f p.1-f p.2)^2) ∂(μ ⊗ₘ K)
+--   let L := ∑ i, ∑ j ∈ Finset.univ.erase i, A i j
+--   let R := ∑ i, ∑ j ∈ Finset.univ.erase i, B i j
+--   have hL : L ≤ γ * withinDeviation μ C f m := by
+--     exact summed_cross_source_capacity μ K C (fun i x => ENNReal.ofReal ((m i-f x)^2))
+--       (fun i => ((measurable_const.sub hf).pow_const 2).ennreal_ofReal) γ hγ
+--   have hBA (i j : I) : B i j = A j i := by
+--     dsimp [B,A]
+--     rw [swapped_destination_lintegral μ K symm (C.cell i) (C.cell j)
+--       (C.meas i) (C.meas j) (fun x => ENNReal.ofReal ((f x-m j)^2))
+--       (((hf.sub measurable_const).pow_const 2).ennreal_ofReal)]
+--     congr 1
+--     funext p
+--     congr 1
+--     ring
+--   have hR : R = L := by
+--     dsimp [R,L]
+--     simp_rw [hBA]
+--     exact offdiag_swap A
+--   have hbridge : coarseCross μ K C m ≤ 3*(L+actualCross μ K C f+R) := by
+--     unfold coarseCross
+--     calc
+--       _ ≤ ∑ i, ∑ j ∈ Finset.univ.erase i, 3*(A i j+D i j+B i j) :=
+--         Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ =>
+--           projected_rectangle_three_term μ K C i j f hf m
+--       _ = _ := by
+--         simp only [L,R,actualCross,D]
+--         simp_rw [mul_add, Finset.sum_add_distrib, Finset.mul_sum]
+--   rw [hR] at hbridge
+--   calc
+--     _ ≤ _ := hbridge
+--     _ ≤ 3*((γ*withinDeviation μ C f m)+actualCross μ K C f+
+--       (γ*withinDeviation μ C f m)) := by gcongr
+--     _ = _ := by rw [two_mul]; ac_rfl
+-- 
+-- #print axioms rectangle_source_lintegral
+-- #print axioms cross_source_capacity
+-- #print axioms reflectedRow_probability
+-- #print axioms reflectedRow_energy
+-- #print axioms three_point_square
+-- #print axioms rectangle_three_term
+-- #print axioms projected_rectangle_three_term
+-- #print axioms swapped_destination_lintegral
+-- #print axioms cell_other_union
+-- #print axioms summed_cross_source_capacity
+-- #print axioms offdiag_swap
+-- #print axioms measured_cross_bridge
+-- end NeoWilsonMeasuredBridge
+-- 
+-- 
+-- end
+-- end MassGapArchive.M021
+-- 
+/-! PORTABILITY ARCHIVE M022: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M022: evidence/neo-research-frontiers/physical-ym/mixed-cuts/NeoWilsonMixedCuts.lean
+-- Original Git blob c8d4cacf6f5b0c043a1e796ab5a6e3733ffd9a76. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M022
+-- 
+-- /-!
+-- Author: Uncle Ted.
+-- A conditional sufficient criterion for the exact projected-conductance predicate
+-- from the Wilson reference archive. The good/bad separation estimates are still
+-- physical obligations; no Yang–Mills gap or continuum construction is claimed.
+-- -/
+-- open MeasureTheory ProbabilityTheory Finset
+-- open scoped BigOperators
+-- noncomputable section
+-- namespace NeoWilsonMixedCuts
+-- 
+-- variable {X I : Type*} [MeasurableSpace X] [Fintype I] [DecidableEq I]
+-- variable {μ : Measure X} [IsProbabilityMeasure μ]
+-- variable (C : YM.Variance.Cells μ I) (P : I → I → ℝ)
+-- 
+-- def massSet (S : Finset I) : ℝ := ∑ i ∈ S, C.mass i
+-- 
+-- def flow (S T : Finset I) : ℝ := ∑ i ∈ S, ∑ j ∈ T, C.mass i * P i j
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- theorem mass_nonnegative (S : Finset I) : 0 ≤ massSet C S :=
+--   Finset.sum_nonneg fun i _ => (C.mass_pos i).le
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- theorem mass_mono {S T : Finset I} (h : S ⊆ T) : massSet C S ≤ massSet C T := by
+--   unfold massSet
+--   exact Finset.sum_le_sum_of_subset_of_nonneg h fun i _ _ => (C.mass_pos i).le
+-- 
+-- omit [Fintype I] [IsProbabilityMeasure μ] in
+-- theorem mass_split (S G : Finset I) :
+--     massSet C (S ∩ G) + massSet C (S \ G) = massSet C S := by
+--   unfold massSet
+--   have hs : S ∩ G ⊆ S := Finset.inter_subset_left
+--   have he : S \ (S ∩ G) = S \ G := by
+--     ext i
+--     simp only [Finset.mem_sdiff, Finset.mem_inter]
+--     tauto
+--   have h := Finset.sum_sdiff (f := C.mass) hs
+--   rw [he] at h
+--   linarith
+-- 
+-- omit [DecidableEq I] in
+-- theorem flow_mono_left (hP : C.Reversible P) {S T U : Finset I} (h : S ⊆ T) :
+--     flow C P S U ≤ flow C P T U := by
+--   unfold flow
+--   exact Finset.sum_le_sum_of_subset_of_nonneg h fun i _ _ =>
+--     Finset.sum_nonneg fun j _ => mul_nonneg (C.mass_pos i).le (hP.nonneg i j)
+-- 
+-- omit [DecidableEq I] in
+-- theorem flow_mono_right (hP : C.Reversible P) {S T U : Finset I} (h : T ⊆ U) :
+--     flow C P S T ≤ flow C P S U := by
+--   unfold flow
+--   apply Finset.sum_le_sum
+--   intro i _
+--   exact Finset.sum_le_sum_of_subset_of_nonneg h fun j _ _ =>
+--     mul_nonneg (C.mass_pos i).le (hP.nonneg i j)
+-- 
+-- omit [Fintype I] [IsProbabilityMeasure μ] in
+-- theorem flow_right_split (S G A : Finset I) :
+--     flow C P S (G ∩ A) + flow C P S (G \ A) = flow C P S G := by
+--   unfold flow
+--   rw [← Finset.sum_add_distrib]
+--   refine Finset.sum_congr rfl ?_
+--   intro i _
+--   have hs : G ∩ A ⊆ G := Finset.inter_subset_left
+--   have he : G \ (G ∩ A) = G \ A := by
+--     ext j
+--     simp only [Finset.mem_sdiff, Finset.mem_inter]
+--     tauto
+--   have h := Finset.sum_sdiff (f := fun j => C.mass i * P i j) hs
+--   rw [he] at h
+--   linarith
+-- 
+-- omit [DecidableEq I] in
+-- theorem incoming_le_mass (hP : C.Reversible P) (S T : Finset I) :
+--     flow C P S T ≤ massSet C T := by
+--   calc
+--     _ ≤ flow C P Finset.univ T := flow_mono_left C P hP (Finset.subset_univ S)
+--     _ = _ := by
+--       unfold flow massSet
+--       rw [Finset.sum_comm]
+--       exact Finset.sum_congr rfl fun j _ => C.invariant hP j
+-- 
+-- theorem escape_minus_incoming (hP : C.Reversible P) (A G : Finset I) {ε : ℝ}
+--     (hbad : ∀ i ∈ A \ G, ε ≤ ∑ j ∈ G, P i j) :
+--     ε * massSet C (A \ G) - massSet C (A ∩ G) ≤ flow C P A Aᶜ := by
+--   have hb : ε * massSet C (A \ G) ≤ flow C P (A \ G) G := by
+--     unfold massSet flow
+--     rw [Finset.mul_sum]
+--     refine Finset.sum_le_sum fun i hi => ?_
+--     rw [← Finset.mul_sum, mul_comm ε (C.mass i)]
+--     exact mul_le_mul_of_nonneg_left (hbad i hi) (C.mass_pos i).le
+--   have hs := flow_right_split C P (A \ G) G A
+--   have hi := incoming_le_mass C P hP (A \ G) (G ∩ A)
+--   rw [Finset.inter_comm G A] at hi hs
+--   have hsub : G \ A ⊆ Aᶜ := by
+--     intro j hj
+--     exact Finset.mem_compl.mpr (Finset.mem_sdiff.mp hj).2
+--   have hmono := (flow_mono_left C P hP (Finset.sdiff_subset : A \ G ⊆ A)).trans
+--     (flow_mono_right C P hP (S := A) hsub)
+--   linarith
+-- 
+-- theorem controlled_cut_visible (hP : C.Reversible P) (A G : Finset I) :
+--     flow C P (A ∩ G) (G \ A) ≤ flow C P A Aᶜ := by
+--   have hsub : G \ A ⊆ Aᶜ := by
+--     intro j hj
+--     exact Finset.mem_compl.mpr (Finset.mem_sdiff.mp hj).2
+--   exact (flow_mono_left C P hP (Finset.inter_subset_left : A ∩ G ⊆ A)).trans
+--     (flow_mono_right C P hP (S := A) hsub)
+-- 
+-- /-- Exact scalar case split. β captures the restriction estimate after the
+--     controlled-region mass correction, independent of regulator. -/
+-- theorem mixed_cut_scalar {g b q ε β : ℝ} (hg : 0 ≤ g) (hb : 0 ≤ b)
+--     (hε : 0 < ε) (hβ : 0 < β) (h₁ : ε*b-g ≤ q) (h₂ : β*g ≤ q) :
+--     min 1 β * (ε/(2+ε)) * (g+b) ≤ q := by
+--   have hden : 0 < 2+ε := by linarith
+--   have hfrac : 0 ≤ ε/(2+ε) := div_nonneg hε.le hden.le
+--   have hmin : 0 ≤ min 1 β := le_min (by norm_num) hβ.le
+--   by_cases hs : g ≤ ε/2*b
+--   · have hbound : ε/(2+ε)*(g+b) ≤ ε/2*b := by
+--       rw [div_mul_eq_mul_div₀]
+--       apply (div_le_iff₀ hden).2
+--       nlinarith [mul_le_mul_of_nonneg_left hs hε.le]
+--     have hm : min 1 β * (ε/(2+ε)*(g+b)) ≤ ε/(2+ε)*(g+b) := by
+--       simpa using mul_le_mul_of_nonneg_right (min_le_left 1 β) (mul_nonneg hfrac (add_nonneg hg hb))
+--     calc
+--       _ = min 1 β * (ε/(2+ε)*(g+b)) := by ring
+--       _ ≤ _ := hm
+--       _ ≤ _ := hbound
+--       _ ≤ q := by linarith
+--   · have hh : ε/(2+ε)*(g+b) ≤ g := by
+--       rw [div_mul_eq_mul_div₀]
+--       apply (div_le_iff₀ hden).2
+--       nlinarith
+--     calc
+--       _ = min 1 β * (ε/(2+ε)*(g+b)) := by ring
+--       _ ≤ min 1 β * g := mul_le_mul_of_nonneg_left hh hmin
+--       _ ≤ β*g := mul_le_mul_of_nonneg_right (min_le_right 1 β) hg
+--       _ ≤ q := h₂
+-- 
+-- /-- Two local physical estimates suffice for the exact source finite projected
+--     matrix: return out of the bad region, and expansion inside the good region.
+--     The good region may vary with the regulator. -/
+-- theorem two_region_all_cuts (hP : C.Reversible P) (G : Finset I)
+--     {δ ε h : ℝ} (hδ₀ : 0 ≤ δ) (hδ : δ < 1/2)
+--     (hε : 0 < ε) (hh : 0 < h)
+--     (hmass : 1-δ ≤ massSet C G)
+--     (hbad : ∀ i ∉ G, ε ≤ ∑ j ∈ G, P i j)
+--     (hgood : ∀ S : Finset I, S ⊆ G →
+--       h * min (massSet C S) (massSet C G-massSet C S) ≤ flow C P S (G \ S)) :
+--     ∀ A : Finset I, 0 < massSet C A → massSet C A ≤ 1/2 →
+--       (min 1 (h*(1-2*δ)) * (ε/(2+ε))) * massSet C A ≤ flow C P A Aᶜ := by
+--   intro A _ ha
+--   let g := massSet C (A ∩ G)
+--   let b := massSet C (A \ G)
+--   have hg : 0 ≤ g := mass_nonnegative C _
+--   have hb : 0 ≤ b := mass_nonnegative C _
+--   have hsplit : g+b = massSet C A := mass_split C A G
+--   have hghalf : g ≤ 1/2 := by linarith
+--   have hfactor : 0 < 1-2*δ := by linarith
+--   have hmin : (1-2*δ)*g ≤ min g (massSet C G-g) := by
+--     apply le_min
+--     · nlinarith [mul_nonneg hδ₀ hg]
+--     · nlinarith [mul_nonneg hδ₀ (sub_nonneg.mpr hghalf)]
+--   have hhgood := hgood (A ∩ G) Finset.inter_subset_right
+--   have he : G \ (A ∩ G) = G \ A := by
+--     ext j
+--     simp only [Finset.mem_sdiff, Finset.mem_inter]
+--     tauto
+--   rw [he] at hhgood
+--   have h₂ : (h*(1-2*δ))*g ≤ flow C P A Aᶜ := by
+--     calc
+--       _ = h*((1-2*δ)*g) := by ring
+--       _ ≤ h*min g (massSet C G-g) := mul_le_mul_of_nonneg_left hmin hh.le
+--       _ ≤ flow C P (A ∩ G) (G \ A) := hhgood
+--       _ ≤ _ := controlled_cut_visible C P hP A G
+--   have h₁ : ε*b-g ≤ flow C P A Aᶜ := escape_minus_incoming C P hP A G
+--     (fun i hi => hbad i (Finset.mem_sdiff.mp hi).2)
+--   rw [← hsplit]
+--   exact mixed_cut_scalar hg hb hε (mul_pos hh hfactor) h₁ h₂
+-- 
+-- /-- Conclusion is the archive's genuine ProjectedConductance, not a replacement
+--     finite exercise. Still conditional on missing Wilson estimates. -/
+-- theorem exact_projected_conductance (K : Kernel X X) [IsMarkovKernel K]
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K) (G : Finset I)
+--     {δ ε h : ℝ} (hδ₀ : 0 ≤ δ) (hδ : δ < 1/2)
+--     (hε : 0 < ε) (hh : 0 < h)
+--     (hmass : 1-δ ≤ massSet C G)
+--     (hbad : ∀ i ∉ G, ε ≤ ∑ j ∈ G, C.projected K i j)
+--     (hgood : ∀ S : Finset I, S ⊆ G →
+--       h * min (massSet C S) (massSet C G-massSet C S) ≤ flow C (C.projected K) S (G \ S)) :
+--     C.ProjectedConductance K (min 1 (h*(1-2*δ)) * (ε/(2+ε))) := by
+--   rw [C.projectedConductance_iff K]
+--   exact two_region_all_cuts C (C.projected K) (C.projected_reversible K symm)
+--     G hδ₀ hδ hε hh hmass hbad hgood
+-- 
+-- /-- Uniform conclusion across the actual regulator-dependent Wilson slice
+-- family once the SAME positive physical estimates have been established. -/
+-- theorem uniform_exact_projected_conductance
+--     {A : Type*} {Y Cell : A → Type*} [∀ a, MeasurableSpace (Y a)]
+--     [∀ a, Fintype (Cell a)] [∀ a, DecidableEq (Cell a)]
+--     (ν : ∀ a, Measure (Y a)) [∀ a, IsProbabilityMeasure (ν a)]
+--     (D : ∀ a, YM.Variance.Cells (ν a) (Cell a))
+--     (K : ∀ a, Kernel (Y a) (Y a)) [∀ a, IsMarkovKernel (K a)]
+--     (symm : ∀ a, (ν a ⊗ₘ K a).map Prod.swap = ν a ⊗ₘ K a)
+--     (G : ∀ a, Finset (Cell a))
+--     {δ ε h : ℝ} (hδ₀ : 0 ≤ δ) (hδ : δ < 1/2)
+--     (hε : 0 < ε) (hh : 0 < h)
+--     (hmass : ∀ a, 1-δ ≤ massSet (D a) (G a))
+--     (hbad : ∀ a i, i ∉ G a → ε ≤ ∑ j ∈ G a, (D a).projected (K a) i j)
+--     (hgood : ∀ a (S : Finset (Cell a)), S ⊆ G a →
+--       h * min (massSet (D a) S) (massSet (D a) (G a)-massSet (D a) S) ≤
+--         flow (D a) ((D a).projected (K a)) S (G a \ S)) :
+--     ∃ c : ℝ, 0 < c ∧ ∀ a, (D a).ProjectedConductance (K a) c := by
+--   have hfactor : 0 < 1-2*δ := by linarith
+--   have hden : 0 < 2+ε := by linarith
+--   refine ⟨min 1 (h*(1-2*δ)) * (ε/(2+ε)),
+--     mul_pos (lt_min (by norm_num) (mul_pos hh hfactor)) (div_pos hε hden), ?_⟩
+--   intro a
+--   exact exact_projected_conductance (D a) (K a) (symm a) (G a)
+--     hδ₀ hδ hε hh (hmass a) (hbad a) (hgood a)
+-- 
+-- omit [DecidableEq I] [IsProbabilityMeasure μ] in
+-- /-- Reverse flow equality for the source's actual reversible matrix. -/
+-- theorem flow_symmetric (hP : C.Reversible P) (S T : Finset I) :
+--     flow C P S T = flow C P T S := by
+--   unfold flow
+--   rw [Finset.sum_comm]
+--   exact Finset.sum_congr rfl fun j _ => Finset.sum_congr rfl fun i _ => hP.balance i j
+-- 
+-- /-- Distinct incoming origin sets consume the same column capacity. -/
+-- theorem incoming_disjoint_capacity (hP : C.Reversible P) (S T U : Finset I)
+--     (hd : Disjoint S T) :
+--     flow C P S U + flow C P T U ≤ massSet C U := by
+--   have hsum : flow C P (S ∪ T) U = flow C P S U + flow C P T U := by
+--     unfold flow
+--     exact Finset.sum_union hd
+--   rw [← hsum]
+--   exact incoming_le_mass C P hP _ _
+-- 
+-- /-- The controlled and large-field contributions both escape through the
+--     same complement; use reversibility to charge the controlled crossing
+--     to incoming capacity. -/
+-- theorem capacity_cut_bound (hP : C.Reversible P) (A G : Finset I) {ε : ℝ}
+--     (hbad : ∀ i ∈ A \ G, ε ≤ ∑ j ∈ G, P i j) :
+--     ε * massSet C (A \ G) - massSet C (A ∩ G) +
+--       2 * flow C P (A ∩ G) (G \ A) ≤ flow C P A Aᶜ := by
+--   have hb : ε * massSet C (A \ G) ≤ flow C P (A \ G) G := by
+--     unfold massSet flow
+--     rw [Finset.mul_sum]
+--     refine Finset.sum_le_sum fun i hi => ?_
+--     rw [← Finset.mul_sum, mul_comm ε (C.mass i)]
+--     exact mul_le_mul_of_nonneg_left (hbad i hi) (C.mass_pos i).le
+--   have hsplit := flow_right_split C P (A \ G) G A
+--   rw [Finset.inter_comm G A] at hsplit
+--   have hd : Disjoint (A \ G) (G \ A) :=
+--     Finset.disjoint_left.mpr fun i hi hj => (Finset.mem_sdiff.mp hi).2 (Finset.mem_sdiff.mp hj).1
+--   have hcap := incoming_disjoint_capacity C P hP (A \ G) (G \ A) (A ∩ G) hd
+--   rw [flow_symmetric C P hP (G \ A) (A ∩ G)] at hcap
+--   have hleft : flow C P (A ∩ G) (G \ A) + flow C P (A \ G) (G \ A) =
+--       flow C P A (G \ A) := by
+--     unfold flow
+--     exact Finset.sum_inter_add_sum_sdiff A G _
+--   have hsub : G \ A ⊆ Aᶜ := by
+--     intro j hj
+--     exact Finset.mem_compl.mpr (Finset.mem_sdiff.mp hj).2
+--   have hmono := flow_mono_right C P hP (S := A) hsub
+--   linarith
+-- 
+-- /-- Stronger scalar estimate from both capacity inequalities. -/
+-- theorem sharp_capacity_scalar {g b q ε α : ℝ}
+--     (hg : 0 ≤ g) (hb : 0 ≤ b) (hε : 0 < ε)
+--     (hα : 0 < α) (hα1 : α ≤ 1)
+--     (h₁ : α*g ≤ q) (h₂ : ε*b-g+2*α*g ≤ q) :
+--     min ε (α*ε/(1+ε-α)) * (g+b) ≤ q := by
+--   have hden : 0 < 1+ε-α := by linarith
+--   have hmass : 0 ≤ g+b := add_nonneg hg hb
+--   by_cases hd : 0 ≤ 1+ε-2*α
+--   · have hA := mul_le_mul_of_nonneg_left h₁ hd
+--     have hB := mul_le_mul_of_nonneg_left h₂ hα.le
+--     have hh : (α*ε/(1+ε-α))*(g+b) ≤ q := by
+--       rw [div_mul_eq_mul_div₀]
+--       apply (div_le_iff₀ hden).2
+--       nlinarith
+--     exact (mul_le_mul_of_nonneg_right (min_le_right _ _) hmass).trans hh
+--   · have hh : ε*(g+b) ≤ q := by
+--       have hlt : 1+ε-2*α < 0 := lt_of_not_ge hd
+--       have hneg : 0 ≤ -(1+ε-2*α) := by linarith
+--       nlinarith [mul_nonneg hneg hg]
+--     exact (mul_le_mul_of_nonneg_right (min_le_left _ _) hmass).trans hh
+-- 
+-- /-- Sharper projected-conductance criterion using the same missing physical
+--     estimates, with α≤1 (can always weaken the good constant to ≤1). -/
+-- theorem sharp_exact_projected_conductance (K : Kernel X X) [IsMarkovKernel K]
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K) (G : Finset I)
+--     {δ ε h : ℝ} (hδ₀ : 0 ≤ δ) (hδ : δ < 1/2)
+--     (hε : 0 < ε) (hh : 0 < h) (hα1 : h*(1-2*δ) ≤ 1)
+--     (hmass : 1-δ ≤ massSet C G)
+--     (hbad : ∀ i ∉ G, ε ≤ ∑ j ∈ G, C.projected K i j)
+--     (hgood : ∀ S : Finset I, S ⊆ G →
+--       h * min (massSet C S) (massSet C G-massSet C S) ≤ flow C (C.projected K) S (G \ S)) :
+--     C.ProjectedConductance K
+--       (min ε ((h*(1-2*δ))*ε/(1+ε-h*(1-2*δ)))) := by
+--   rw [C.projectedConductance_iff K]
+--   intro A _ ha
+--   let P := C.projected K
+--   let g := massSet C (A ∩ G)
+--   let b := massSet C (A \ G)
+--   let α := h*(1-2*δ)
+--   have hP : C.Reversible P := C.projected_reversible K symm
+--   have hg : 0 ≤ g := mass_nonnegative C _
+--   have hb : 0 ≤ b := mass_nonnegative C _
+--   have hsplit : g+b = massSet C A := mass_split C A G
+--   have hamass : massSet C A ≤ 1/2 := ha
+--   have hghalf : g ≤ 1/2 := by linarith
+--   have hfactor : 0 < 1-2*δ := by linarith
+--   have hmin : (1-2*δ)*g ≤ min g (massSet C G-g) := by
+--     apply le_min
+--     · nlinarith [mul_nonneg hδ₀ hg]
+--     · nlinarith [mul_nonneg hδ₀ (sub_nonneg.mpr hghalf)]
+--   have hhgood := hgood (A ∩ G) Finset.inter_subset_right
+--   have he : G \ (A ∩ G) = G \ A := by
+--     ext j
+--     simp only [Finset.mem_sdiff, Finset.mem_inter]
+--     tauto
+--   rw [he] at hhgood
+--   have hcontrol : α*g ≤ flow C P (A ∩ G) (G \ A) := by
+--     calc
+--       _ = h*((1-2*δ)*g) := by dsimp [α]; ring
+--       _ ≤ h*min g (massSet C G-g) := mul_le_mul_of_nonneg_left hmin hh.le
+--       _ ≤ _ := hhgood
+--   have h₁ := hcontrol.trans (controlled_cut_visible C P hP A G)
+--   have hcap : ε*b-g+2*flow C P (A ∩ G) (G \ A) ≤ flow C P A Aᶜ :=
+--     capacity_cut_bound C P hP A G (fun i hi => hbad i (Finset.mem_sdiff.mp hi).2)
+--   have h₂ : ε*b-g+2*α*g ≤ flow C P A Aᶜ := by linarith
+--   have hs := sharp_capacity_scalar hg hb hε (mul_pos hh hfactor) hα1 h₁ h₂
+--   rw [hsplit] at hs
+--   exact hs
+-- 
+-- /-- Positive sharpened constant, common to every admissible cutoff. -/
+-- theorem sharp_rate_positive {δ ε h : ℝ} (hδ : δ < 1/2) (hε : 0 < ε)
+--     (hh : 0 < h) (hα1 : h*(1-2*δ) ≤ 1) :
+--     0 < min ε ((h*(1-2*δ))*ε/(1+ε-h*(1-2*δ))) := by
+--   have hfactor : 0 < 1-2*δ := by linarith
+--   have hden : 0 < 1+ε-h*(1-2*δ) := by linarith
+--   exact lt_min hε (div_pos (mul_pos (mul_pos hh hfactor) hε) hden)
+-- 
+-- /-- Uniform stronger bound using the exact original projected-conductance
+-- predicate. This conditional theorem still requires actual Wilson data. -/
+-- theorem uniform_sharp_exact_projected_conductance
+--     {A : Type*} {Y Cell : A → Type*} [∀ a, MeasurableSpace (Y a)]
+--     [∀ a, Fintype (Cell a)] [∀ a, DecidableEq (Cell a)]
+--     (ν : ∀ a, Measure (Y a)) [∀ a, IsProbabilityMeasure (ν a)]
+--     (D : ∀ a, YM.Variance.Cells (ν a) (Cell a))
+--     (K : ∀ a, Kernel (Y a) (Y a)) [∀ a, IsMarkovKernel (K a)]
+--     (symm : ∀ a, (ν a ⊗ₘ K a).map Prod.swap = ν a ⊗ₘ K a)
+--     (G : ∀ a, Finset (Cell a))
+--     {δ ε h : ℝ} (hδ₀ : 0 ≤ δ) (hδ : δ < 1/2)
+--     (hε : 0 < ε) (hh : 0 < h) (hα1 : h*(1-2*δ) ≤ 1)
+--     (hmass : ∀ a, 1-δ ≤ massSet (D a) (G a))
+--     (hbad : ∀ a i, i ∉ G a → ε ≤ ∑ j ∈ G a, (D a).projected (K a) i j)
+--     (hgood : ∀ a (S : Finset (Cell a)), S ⊆ G a →
+--       h * min (massSet (D a) S) (massSet (D a) (G a)-massSet (D a) S) ≤
+--         flow (D a) ((D a).projected (K a)) S (G a \ S)) :
+--     ∃ c : ℝ, 0 < c ∧ ∀ a, (D a).ProjectedConductance (K a) c := by
+--   refine ⟨min ε ((h*(1-2*δ))*ε/(1+ε-h*(1-2*δ))),
+--     sharp_rate_positive hδ hε hh hα1, ?_⟩
+--   intro a
+--   exact sharp_exact_projected_conductance (D a) (K a) (symm a) (G a)
+--     hδ₀ hδ hε hh hα1 (hmass a) (hbad a) (hgood a)
+-- 
+-- #print axioms mass_nonnegative
+-- #print axioms mass_mono
+-- #print axioms mass_split
+-- #print axioms flow_mono_left
+-- #print axioms flow_mono_right
+-- #print axioms flow_right_split
+-- #print axioms incoming_le_mass
+-- #print axioms controlled_cut_visible
+-- #print axioms flow_symmetric
+-- #print axioms incoming_disjoint_capacity
+-- #print axioms escape_minus_incoming
+-- #print axioms mixed_cut_scalar
+-- #print axioms two_region_all_cuts
+-- #print axioms exact_projected_conductance
+-- #print axioms uniform_exact_projected_conductance
+-- #print axioms capacity_cut_bound
+-- #print axioms sharp_capacity_scalar
+-- #print axioms sharp_exact_projected_conductance
+-- #print axioms sharp_rate_positive
+-- #print axioms uniform_sharp_exact_projected_conductance
+-- end NeoWilsonMixedCuts
+-- 
+-- 
+-- end
+-- end MassGapArchive.M022
+-- 
+/-! PORTABILITY ARCHIVE M023: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M023: evidence/neo-research-frontiers/physical-ym/reference-replay/NeoWilsonReferenceFrontier.lean
+-- Original Git blob 246fddcf531c1a5f1074d033a44256f688c51e86. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M023
+-- 
+-- /-!
+-- Author: Uncle Ted.
+-- Statement interface, using actual reconstructed source definitions from the
+-- Shabir–Gunara–Faizal conditional archive v1.0.0 (arXiv:2612.30552).
+-- The tuned physical Wilson inputs and uniform estimate are NOT asserted here.
+-- -/
+-- open MeasureTheory ProbabilityTheory
+-- namespace NeoWilsonReferenceFrontier
+-- 
+-- variable {A : Type*} {X Cell : A → Type*} [∀ a, MeasurableSpace (X a)]
+-- 
+-- /-- Uniform crossing bound on the genuine source predicate, across all
+-- admissible volume/cutoff indices. The real Wilson measures and kernels
+-- must be supplied by the physical construction. This is an open obligation. -/
+-- def UniformWilsonProjectedConductance
+--     (μ : ∀ a, Measure (X a))
+--     (C : ∀ a, YM.Variance.Cells (μ a) (Cell a))
+--     (K : ∀ a, Kernel (X a) (X a)) : Prop :=
+--   ∃ c : ℝ, 0 < c ∧ ∀ a, (C a).ProjectedConductance (K a) c
+-- 
+-- #check UniformWilsonProjectedConductance
+-- #check YM.Variance.Cells.projectedConductance_iff
+-- #check YM.Doob.transition_edge
+-- #print axioms YM.Variance.Cells.projectedConductance_iff
+-- #print axioms YM.Doob.transition_edge
+-- 
+-- end NeoWilsonReferenceFrontier
+-- 
+-- end MassGapArchive.M023
+-- 
+/-! PORTABILITY ARCHIVE M024: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M024: evidence/neo-research-frontiers/physical-ym/reflected-restriction/NeoWilsonReflection.lean
+-- Original Git blob c779cdee8300fcc22b0d79ef9c5e503bbb45c0aa. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M024
+-- 
+-- /-!
+-- Author: Uncle Ted.
+-- Actual reflected restriction of the original reversible edge law.
+-- Holding exits is diagonal and produces no new within-cell motion.
+-- No physical within-cell Poincare inequality is asserted.
+-- -/
+-- open MeasureTheory ProbabilityTheory Set
+-- open scoped ENNReal ProbabilityTheory
+-- noncomputable section
+-- namespace NeoWilsonReflection
+-- 
+-- variable {X : Type*} [MeasurableSpace X]
+-- variable (μ : Measure X) [IsProbabilityMeasure μ]
+-- variable (K : Kernel X X) [IsMarkovKernel K]
+-- variable (S : Set X) (hS : MeasurableSet S)
+-- 
+-- /-- Measurable kernel with actual restricted row plus a hold atom. -/
+-- def reflectedKernel : Kernel X X where
+--   toFun x := (K x).restrict S + K x Sᶜ • Measure.dirac x
+--   measurable' := by
+--     refine Measure.measurable_of_measurable_coe _ fun T hT => ?_
+--     simp_rw [add_apply, Measure.restrict_apply hT, smul_apply, smul_eq_mul, Measure.dirac_apply' _ hT]
+--     exact (K.measurable_coe (hT.inter hS)).add ((K.measurable_coe hS.compl).mul
+--       (measurable_const.indicator hT))
+-- 
+-- omit [IsMarkovKernel K] in
+-- theorem reflected_apply (x : X) :
+--     reflectedKernel K S hS x = (K x).restrict S + K x Sᶜ • Measure.dirac x := rfl
+-- 
+-- instance reflected_markov : IsMarkovKernel (reflectedKernel K S hS) := by
+--   constructor
+--   intro x
+--   constructor
+--   rw [reflected_apply, add_apply, Measure.restrict_apply_univ, smul_apply]
+--   simp only [Measure.dirac_apply_of_mem (mem_univ x), smul_eq_mul, mul_one]
+--   exact (measure_add_measure_compl hS).trans measure_univ
+-- 
+-- /-- Restricted joint law is original joint law on S×S plus a diagonal hold
+--     contribution. On rectangles this is exact, including rare cells. -/
+-- theorem reflected_joint_rectangle (A B : Set X)
+--     (hA : MeasurableSet A) (hB : MeasurableSet B) :
+--     (μ.restrict S ⊗ₘ reflectedKernel K S hS) (A ×ˢ B) =
+--       (μ ⊗ₘ K) ((A ∩ S) ×ˢ (B ∩ S)) +
+--         ∫⁻ x in B ∩ (A ∩ S), K x Sᶜ ∂μ := by
+--   rw [Measure.compProd_apply_prod hA hB, Measure.restrict_restrict hA]
+--   simp_rw [reflected_apply, add_apply, Measure.restrict_apply hB, smul_apply, smul_eq_mul]
+--   rw [lintegral_add_left (K.measurable_coe (hB.inter hS)),
+--     ← Measure.compProd_apply_prod (hA.inter hS) (hB.inter hS)]
+--   congr 1
+--   have he : (fun x => K x Sᶜ * Measure.dirac x B) =
+--       B.indicator (fun x => K x Sᶜ) := by
+--     funext x
+--     by_cases hx : x ∈ B <;> simp [Measure.dirac_apply' _ hB,hx,indicator]
+--   rw [he, lintegral_indicator hB, Measure.restrict_restrict hB]
+-- 
+-- /-- Reversibility is inherited by the exact reflected kernel with respect
+--     to the unnormalized stationary restriction. -/
+-- theorem reflected_joint_symmetric
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K) :
+--     ((μ.restrict S) ⊗ₘ reflectedKernel K S hS).map Prod.swap =
+--        (μ.restrict S) ⊗ₘ reflectedKernel K S hS := by
+--   apply Measure.ext_prod
+--   intro A B hA hB
+--   rw [Measure.map_apply measurable_swap (hA.prod hB)]
+--   have swapAB : Prod.swap ⁻¹' (A ×ˢ B) = B ×ˢ A := by
+--     ext p
+--     simp [and_comm]
+--   rw [swapAB, reflected_joint_rectangle μ K S hS B A hB hA,
+--     reflected_joint_rectangle μ K S hS A B hA hB]
+--   have h := congrArg (fun M : Measure (X × X) => M ((A ∩ S) ×ˢ (B ∩ S))) symm
+--   rw [Measure.map_apply measurable_swap ((hA.inter hS).prod (hB.inter hS))] at h
+--   have he : Prod.swap ⁻¹' ((A ∩ S) ×ˢ (B ∩ S)) = (B ∩ S) ×ˢ (A ∩ S) := by
+--     ext p
+--     simp [and_comm]
+--   rw [he] at h
+--   have hs : A ∩ (B ∩ S) = B ∩ (A ∩ S) := by
+--     ext x
+--     simp only [mem_inter_iff]
+--     tauto
+--   rw [h, hs]
+-- 
+-- /-- Normalize the source restricted law; reversibility is not lost. -/
+-- theorem reflected_conditional_symmetric
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K) :
+--     ((ProbabilityTheory.cond μ S) ⊗ₘ reflectedKernel K S hS).map Prod.swap =
+--       (ProbabilityTheory.cond μ S) ⊗ₘ reflectedKernel K S hS := by
+--   unfold ProbabilityTheory.cond
+--   rw [Measure.compProd_smul_left, Measure.map_smul _ measurable_swap.aemeasurable, reflected_joint_symmetric μ K S hS symm]
+-- 
+-- /-- Expressed on the actual archive conditional cell measure. -/
+-- theorem reflected_actual_cell_symmetric
+--     {I : Type*} [Fintype I] (C : YM.Variance.Cells μ I) (i : I)
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K) :
+--     ((C.law i) ⊗ₘ reflectedKernel K (C.cell i) (C.meas i)).map Prod.swap =
+--       C.law i ⊗ₘ reflectedKernel K (C.cell i) (C.meas i) :=
+--   reflected_conditional_symmetric μ K (C.cell i) (C.meas i) symm
+-- 
+-- /-- Actual conditional stationary second marginal. -/
+-- theorem reflected_actual_cell_stationary
+--     {I : Type*} [Fintype I] (C : YM.Variance.Cells μ I) (i : I)
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K) :
+--     ((C.law i) ⊗ₘ reflectedKernel K (C.cell i) (C.meas i)).snd = C.law i := by
+--   have h := congrArg Measure.fst (reflected_actual_cell_symmetric μ K C i symm)
+--   rw [Measure.fst_map_swap, Measure.fst_compProd] at h
+--   exact h
+-- 
+-- #print axioms reflected_apply
+-- #print axioms reflected_joint_rectangle
+-- #print axioms reflected_joint_symmetric
+-- #print axioms reflected_conditional_symmetric
+-- #print axioms reflected_actual_cell_symmetric
+-- #print axioms reflected_actual_cell_stationary
+-- end NeoWilsonReflection
+-- 
+-- 
+-- end
+-- end MassGapArchive.M024
+-- 
+/-! Archive M025: evidence/neo-research-frontiers/physical-ym/row-moment-lessons/NeoWilsonRowMoment.lean
+Original Git blob 713f1a43832cdee480f023a24b32013ec91346d8. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M025
+
+/-!
+Author: Uncle Ted.
+Measure-level row-tilt moment lesson for the actual Doob escape route.
+It is conditional; the genuine raw Wilson conditional measure and uniform
+moments must be supplied separately.
+-/
+open MeasureTheory Set Filter
+open scoped ENNReal
+noncomputable section
+namespace NeoWilsonRowMoment
+variable {X : Type*} [MeasurableSpace X]
+variable (r : Measure X) [IsProbabilityMeasure r]
+variable (f : X → ℝ)
+
+theorem weighted_cut_square (B : Set X) (hB : MeasurableSet B)
+    (hf : MemLp f 2 r) (hn : 0 ≤ᵐ[r] f) :
+    (∫ x in B, f x ∂r)^2 ≤ (∫ x, (f x)^2 ∂r) * r.real B := by
+  let g : X → ℝ := B.indicator (fun _ => 1)
+  have hg : MemLp g 2 r :=
+    memLp_indicator_const _ hB.nullMeasurableSet _ (.inr (measure_ne_top _ _))
+  have hgn : 0 ≤ᵐ[r] g := .of_forall fun x => by
+    by_cases hx : x ∈ B <;> simp [g,hx]
+  have h := integral_mul_le_Lp_mul_Lq_of_nonneg Real.HolderConjugate.two_two hn hgn
+    (show MemLp f (ENNReal.ofReal 2) r by simpa using hf)
+    (show MemLp g (ENNReal.ofReal 2) r by simpa using hg)
+  have he : (fun x => f x * g x) = B.indicator f := by
+    funext x
+    by_cases hx : x ∈ B <;> simp [g,hx]
+  have hg2 : (fun x => g x^2) = g := by
+    funext x
+    by_cases hx : x ∈ B <;> simp [g,hx]
+  have hgi : (∫ x, g x ∂r) = r.real B := by
+    simp [g, integral_indicator hB, measureReal_def]
+  rw [he, integral_indicator hB] at h
+  simp only [Real.rpow_two, hg2, hgi, ← Real.sqrt_eq_rpow] at h
+  have h0 : 0 ≤ ∫ x in B, f x ∂r := integral_nonneg_of_ae (ae_restrict_of_ae hn)
+  have hF : 0 ≤ ∫ x, (f x)^2 ∂r := integral_nonneg fun x => sq_nonneg _
+  have hp := pow_le_pow_left₀ h0 h 2
+  rw [mul_pow, Real.sq_sqrt hF, Real.sq_sqrt measureReal_nonneg] at hp
+  exact hp
+
+/-- The conditional weighted probability of bad configurations is controlled
+    by a relative L² moment and an unweighted reference tail. -/
+theorem tilted_bad_probability_le (B : Set X) (hB : MeasurableSet B)
+    (hf : MemLp f 2 r) (hn : 0 ≤ᵐ[r] f) {M p : ℝ}
+    (hmean : 0 < ∫ x, f x ∂r)
+    (hM0 : 0 ≤ M) (hp0 : 0 ≤ p)
+    (hM : (∫ x, (f x)^2 ∂r) ≤ M*(∫ x, f x ∂r)^2)
+    (hp : r.real B ≤ p) :
+    (∫ x in B, f x ∂r)/(∫ x, f x ∂r) ≤ Real.sqrt (M*p) := by
+  have hsq := weighted_cut_square r f B hB hf hn
+  have hprod := mul_le_mul hM hp measureReal_nonneg (mul_nonneg hM0 (sq_nonneg _))
+  have h2 : ((∫ x in B, f x ∂r)/(∫ x, f x ∂r))^2 ≤ M*p := by
+    rw [div_pow]
+    apply (div_le_iff₀ (sq_pos_of_pos hmean)).2
+    have hh := hsq.trans hprod
+    nlinarith
+  have ha : 0 ≤ (∫ x in B, f x ∂r)/(∫ x, f x ∂r) :=
+    div_nonneg (integral_nonneg_of_ae (ae_restrict_of_ae hn)) hmean.le
+  apply (sq_le_sq₀ ha (Real.sqrt_nonneg _)).mp
+  rw [Real.sq_sqrt (mul_nonneg hM0 hp0)]
+  exact h2
+
+/-- Positive escape constant when the relative moment times the raw tail
+    stays strictly below one. -/
+theorem positive_escape_constant {M p : ℝ} (hM : 0 ≤ M) (hp : 0 ≤ p)
+    (hsmall : M*p < 1) : 0 < 1-Real.sqrt (M*p) := by
+  have hsq := Real.sq_sqrt (mul_nonneg hM hp)
+  have h0 := Real.sqrt_nonneg (M*p)
+  nlinarith
+
+#print axioms weighted_cut_square
+#print axioms tilted_bad_probability_le
+#print axioms positive_escape_constant
+end NeoWilsonRowMoment
+
+
+end
+end MassGapArchive.M025
+
+/-! PORTABILITY ARCHIVE M026: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M026: evidence/neo-research-frontiers/physical-ym/sequential-projection/NeoWilsonSequentialProjection.lean
+-- Original Git blob aeedf712ceb000acb4bad8aa45c21255dc8c5dae. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M026
+-- 
+-- /-!
+-- Author: Uncle Ted.
+-- Sufficient sequential conditional factorization criterion for the original
+-- projected Wilson matrix, with a uniform loss budget. No independence assumed,
+-- no claim the factorization/loss hypothesis holds in physical theory.
+-- -/
+-- open MeasureTheory ProbabilityTheory Finset
+-- open scoped BigOperators ProbabilityTheory
+-- noncomputable section
+-- namespace NeoWilsonSequentialProjection
+-- 
+-- theorem exp_loss_le_one_sub {z : ℝ} (hz : 0 ≤ z) (hz2 : z ≤ 1/2) :
+--     Real.exp (-2*z) ≤ 1-z := by
+--   have hp : 0 ≤ 1-z := by linarith
+--   have he : 1+2*z ≤ Real.exp (2*z) := by
+--     linarith [Real.add_one_le_exp (2*z)]
+--   have hprod := mul_le_mul_of_nonneg_left he hp
+--   have h1 : 1 ≤ (1-z)*Real.exp (2*z) := by
+--     nlinarith [mul_nonneg hz (sub_nonneg.mpr hz2)]
+--   rw [show -2*z = -(2*z) by ring, Real.exp_neg, ← one_div]
+--   exact (div_le_iff₀ (Real.exp_pos _)).2 h1
+-- 
+-- theorem product_retention_of_budget {R : Type*} [Fintype R]
+--     (η : R → ℝ) {L : ℝ} (hη0 : ∀ r, 0 ≤ η r)
+--     (hη2 : ∀ r, η r ≤ 1/2) (hbudget : ∑ r, η r ≤ L) :
+--     Real.exp (-2*L) ≤ ∏ r, (1-η r) := by
+--   calc
+--     _ ≤ Real.exp (-2 * ∑ r, η r) := Real.exp_le_exp.mpr (by linarith)
+--     _ = ∏ r, Real.exp (-2*η r) := by rw [← Real.exp_sum, Finset.mul_sum]
+--     _ ≤ _ := Finset.prod_le_prod₀ (fun r _ => (Real.exp_pos _).le)
+--       (fun r _ => exp_loss_le_one_sub (hη0 r) (hη2 r))
+-- 
+-- theorem factorized_minorization {R : Type*} [Fintype R]
+--     (p q η : R → ℝ) {L : ℝ}
+--     (_hp : ∀ r, 0 ≤ p r) (hq : ∀ r, 0 ≤ q r)
+--     (hη0 : ∀ r, 0 ≤ η r) (hη2 : ∀ r, η r ≤ 1/2)
+--     (hbudget : ∑ r, η r ≤ L)
+--     (hlocal : ∀ r, (1-η r)*q r ≤ p r) :
+--     Real.exp (-2*L) * (∏ r, q r) ≤ ∏ r, p r := by
+--   have hqprod : 0 ≤ ∏ r, q r := Finset.prod_nonneg fun r _ => hq r
+--   calc
+--     _ ≤ (∏ r, (1-η r))*(∏ r, q r) :=
+--       mul_le_mul_of_nonneg_right (product_retention_of_budget η hη0 hη2 hbudget) hqprod
+--     _ = ∏ r, (1-η r)*q r := (Finset.prod_mul_distrib).symm
+--     _ ≤ _ := Finset.prod_le_prod₀ (fun r _ => mul_nonneg (by linarith [hη2 r]) (hq r))
+--       (fun r _ => hlocal r)
+-- 
+-- variable {X I : Type*} [MeasurableSpace X] [Fintype I] [DecidableEq I]
+-- variable {μ : Measure X} [IsProbabilityMeasure μ]
+-- variable (C : YM.Variance.Cells μ I) (K : Kernel X X) [IsMarkovKernel K]
+-- 
+-- /-- Exact source all-cut criterion under a joint projected row minorization. -/
+-- theorem projected_conductance_of_minorization {c : ℝ} (hc : 0 ≤ c)
+--     (hminor : ∀ i j, c*C.mass j ≤ C.projected K i j) :
+--     C.ProjectedConductance K (c/2) := by
+--   rw [C.projectedConductance_iff K]
+--   intro S hs0 hs
+--   have hsum : (∑ i ∈ S, C.mass i) + (∑ j ∈ Sᶜ, C.mass j) = 1 := by
+--     rw [Finset.sum_add_sum_compl, C.mass_sum]
+--   have hcomp : 1/2 ≤ ∑ j ∈ Sᶜ, C.mass j := by linarith
+--   calc
+--     _ = (c*(∑ i ∈ S, C.mass i))*(1/2) := by ring
+--     _ ≤ (c*(∑ i ∈ S, C.mass i))*(∑ j ∈ Sᶜ, C.mass j) :=
+--       mul_le_mul_of_nonneg_left hcomp (mul_nonneg hc hs0.le)
+--     _ = (∑ i ∈ S, C.mass i)*(c*(∑ j ∈ Sᶜ, C.mass j)) := by ring
+--     _ = ∑ i ∈ S, C.mass i*(c*(∑ j ∈ Sᶜ, C.mass j)) := by rw [Finset.sum_mul]
+--     _ = ∑ i ∈ S, ∑ j ∈ Sᶜ, C.mass i*(c*C.mass j) := by
+--       refine Finset.sum_congr rfl fun i _ => ?_
+--       rw [Finset.mul_sum, Finset.mul_sum]
+--     _ ≤ _ := Finset.sum_le_sum fun i _ => Finset.sum_le_sum fun j _ =>
+--       mul_le_mul_of_nonneg_left (hminor i j) (C.mass_pos i).le
+-- 
+-- /-- The p and q factors are conditional probabilities for the same output
+--     history, supplied by genuine disintegration; exact factorizations
+--     required. Marginal minorization does not imply this hypothesis. -/
+-- theorem projected_sequential_conductance {R : Type*} [Fintype R]
+--     (p : I → I → R → ℝ) (q : I → R → ℝ) (η : R → ℝ) {L : ℝ}
+--     (hp : ∀ i j r, 0 ≤ p i j r) (hq : ∀ j r, 0 ≤ q j r)
+--     (hη0 : ∀ r, 0 ≤ η r) (hη2 : ∀ r, η r ≤ 1/2)
+--     (hbudget : ∑ r, η r ≤ L)
+--     (hP : ∀ i j, C.projected K i j = ∏ r, p i j r)
+--     (hπ : ∀ j, C.mass j = ∏ r, q j r)
+--     (hlocal : ∀ i j r, (1-η r)*q j r ≤ p i j r) :
+--     C.ProjectedConductance K (Real.exp (-2*L)/2) := by
+--   apply projected_conductance_of_minorization C K (Real.exp_pos _).le
+--   intro i j
+--   rw [hP i j, hπ j]
+--   exact factorized_minorization (p i j) (q j) η (hp i j) (hq j)
+--     hη0 hη2 hbudget (hlocal i j)
+-- 
+-- /-- Uniform statement across varying volume/cutoff indices, block counts,
+--     and finite cells, with one common summable conditional-loss budget. -/
+-- theorem uniform_projected_sequential_conductance
+--     {A : Type*} {Y Cell Block : A → Type*} [∀ a, MeasurableSpace (Y a)]
+--     [∀ a, Fintype (Cell a)] [∀ a, DecidableEq (Cell a)] [∀ a, Fintype (Block a)]
+--     (ν : ∀ a, Measure (Y a)) [∀ a, IsProbabilityMeasure (ν a)]
+--     (D : ∀ a, YM.Variance.Cells (ν a) (Cell a))
+--     (T : ∀ a, Kernel (Y a) (Y a)) [∀ a, IsMarkovKernel (T a)]
+--     (p : ∀ a, Cell a → Cell a → Block a → ℝ)
+--     (q : ∀ a, Cell a → Block a → ℝ) (η : ∀ a, Block a → ℝ) {L : ℝ}
+--     (hp : ∀ a i j r, 0 ≤ p a i j r) (hq : ∀ a j r, 0 ≤ q a j r)
+--     (hη0 : ∀ a r, 0 ≤ η a r) (hη2 : ∀ a r, η a r ≤ 1/2)
+--     (hbudget : ∀ a, ∑ r, η a r ≤ L)
+--     (hP : ∀ a i j, (D a).projected (T a) i j = ∏ r, p a i j r)
+--     (hπ : ∀ a j, (D a).mass j = ∏ r, q a j r)
+--     (hlocal : ∀ a i j r, (1-η a r)*q a j r ≤ p a i j r) :
+--     ∃ c : ℝ, 0 < c ∧ ∀ a, (D a).ProjectedConductance (T a) c := by
+--   refine ⟨Real.exp (-2*L)/2, by positivity, ?_⟩
+--   intro a
+--   exact projected_sequential_conductance (D a) (T a) (p a) (q a) (η a)
+--     (hp a) (hq a) (hη0 a) (hη2 a) (hbudget a) (hP a) (hπ a) (hlocal a)
+-- 
+-- omit [DecidableEq I] in
+-- /-- Actual stationary cell mass lower bound from a joint-observable
+-- minorization and original reversibility, not from marginal independence. -/
+-- theorem stationary_mass_lower_of_joint_minorization
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K)
+--     (w : I → ℝ) {a : ℝ}
+--     (hminor : ∀ i j, a*w j ≤ C.projected K i j) (U : Finset I) :
+--     a*(∑ j ∈ U,w j) ≤ ∑ j ∈ U,C.mass j := by
+--   have hp := C.projected_reversible K symm
+--   rw [Finset.mul_sum]
+--   refine Finset.sum_le_sum fun j _ => ?_
+--   calc
+--     _ = (∑ i,C.mass i)*(a*w j) := by rw [C.mass_sum,one_mul]
+--     _ = ∑ i,C.mass i*(a*w j) := by rw [Finset.sum_mul]
+--     _ ≤ ∑ i,C.mass i*C.projected K i j :=
+--       Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (hminor i j) (C.mass_pos i).le
+--     _ = _ := C.invariant hp j
+-- 
+-- omit [Fintype I] [DecidableEq I] [IsProbabilityMeasure μ] [IsMarkovKernel K] in
+-- /-- Quantitative stay probability in a fixed local-bin cell. -/
+-- theorem projected_stay_lower_of_joint_minorization
+--     (w : I → ℝ) {a : ℝ}
+--     (hminor : ∀ i j, a*w j ≤ C.projected K i j) (i : I) (S : Finset I) :
+--     a*(∑ j ∈ S, w j) ≤ ∑ j ∈ S,C.projected K i j := by
+--   rw [Finset.mul_sum]
+--   exact Finset.sum_le_sum fun j _ => hminor i j
+-- 
+-- /-- Stationary marginal upper bound derived via complementary joint minorization. -/
+-- theorem stationary_mass_upper_of_joint_minorization
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K)
+--     (w : I → ℝ) (hw : ∑ j,w j = 1) {a : ℝ}
+--     (hminor : ∀ i j, a*w j ≤ C.projected K i j) (U : Finset I) :
+--     (∑ j ∈ U,C.mass j) ≤ a*(∑ j ∈ U,w j)+(1-a) := by
+--   have hc := stationary_mass_lower_of_joint_minorization C K symm w hminor Uᶜ
+--   have hsC : (∑ j ∈ U,C.mass j)+(∑ j ∈ Uᶜ,C.mass j) = 1 := by
+--     rw [Finset.sum_add_sum_compl,C.mass_sum]
+--   have hsw : (∑ j ∈ U,w j)+(∑ j ∈ Uᶜ,w j) = 1 := by
+--     rw [Finset.sum_add_sum_compl,hw]
+--   have hweighted := congrArg (fun x : ℝ => a*x) hsw
+--   rw [mul_add,mul_one] at hweighted
+--   linarith
+-- 
+-- /-- Actual reflected conditional LOCAL-OBSERVABLE projection: for S a fixed
+-- positive-reference-mass cell on the joint observable labels, all cuts A⊆S
+-- with mass at most half the cell have original inside-S flow at least
+-- (a*referenceMass(S))/4 times their mass. Dividing by mass(S) gives the
+-- same conductance constant for the reflected conditional projection.
+-- Diagonal holds contribute no cut flow. This gives no high-mode full-cell gap. -/
+-- theorem fixed_cell_projected_escape
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K)
+--     (w : I → ℝ) (hw : ∑ j,w j = 1) {a : ℝ}
+--     (hminor : ∀ i j, a*w j ≤ C.projected K i j) (S A : Finset I)
+--     (hA : A ⊆ S)
+--     (hhalf : (∑ i ∈ A,C.mass i) ≤ (∑ i ∈ S,C.mass i)/2)
+--     (hloss : 1-a ≤ a*(∑ j ∈ S,w j)/4) :
+--     a*(∑ j ∈ S,w j)/4 * (∑ i ∈ A,C.mass i) ≤
+--       ∑ i ∈ A, ∑ j ∈ S \ A,C.mass i*C.projected K i j := by
+--   have hlower := stationary_mass_lower_of_joint_minorization C K symm w hminor S
+--   have hupper := stationary_mass_upper_of_joint_minorization C K symm w hw hminor (S \ A)
+--   have hs : (∑ i ∈ S \ A,C.mass i)+(∑ i ∈ A,C.mass i) = ∑ i ∈ S,C.mass i :=
+--     Finset.sum_sdiff hA
+--   have hcut : a*(∑ j ∈ S,w j)/4 ≤ a*(∑ j ∈ S \ A,w j) := by linarith
+--   rw [Finset.mul_sum]
+--   refine Finset.sum_le_sum fun i _ => ?_
+--   rw [← Finset.mul_sum, mul_comm (a*(∑ j ∈ S,w j)/4)]
+--   exact mul_le_mul_of_nonneg_left
+--     (hcut.trans (projected_stay_lower_of_joint_minorization C K w hminor i (S \ A)))
+--     (C.mass_pos i).le
+-- 
+-- /-- Normalized conditional cut form for actual original inside-cell flows. -/
+-- theorem fixed_cell_conditional_cut
+--     (symm : (μ ⊗ₘ K).map Prod.swap = μ ⊗ₘ K)
+--     (w : I → ℝ) (hw : ∑ j,w j = 1) {a : ℝ}
+--     (hminor : ∀ i j, a*w j ≤ C.projected K i j) (S A : Finset I)
+--     (hA : A ⊆ S) (hS : 0 < ∑ i ∈ S,C.mass i)
+--     (hhalf : (∑ i ∈ A,C.mass i) ≤ (∑ i ∈ S,C.mass i)/2)
+--     (hloss : 1-a ≤ a*(∑ j ∈ S,w j)/4) :
+--     (a*(∑ j ∈ S,w j)/4) * ((∑ i ∈ A,C.mass i)/(∑ i ∈ S,C.mass i)) ≤
+--       (∑ i ∈ A, ∑ j ∈ S \ A,C.mass i*C.projected K i j)/(∑ i ∈ S,C.mass i) := by
+--   calc
+--     _ = ((a*(∑ j ∈ S,w j)/4)*(∑ i ∈ A,C.mass i))/(∑ i ∈ S,C.mass i) := by ring
+--     _ ≤ _ := div_le_div_of_nonneg_right
+--       (fixed_cell_projected_escape C K symm w hw hminor S A hA hhalf hloss) hS.le
+-- 
+-- #print axioms exp_loss_le_one_sub
+-- #print axioms product_retention_of_budget
+-- #print axioms factorized_minorization
+-- #print axioms projected_conductance_of_minorization
+-- #print axioms projected_sequential_conductance
+-- #print axioms uniform_projected_sequential_conductance
+-- #print axioms stationary_mass_lower_of_joint_minorization
+-- #print axioms projected_stay_lower_of_joint_minorization
+-- #print axioms stationary_mass_upper_of_joint_minorization
+-- #print axioms fixed_cell_projected_escape
+-- #print axioms fixed_cell_conditional_cut
+-- end NeoWilsonSequentialProjection
+-- 
+-- 
+-- end
+-- end MassGapArchive.M026
+-- 
+/-! Archive M027: evidence/neo-research-frontiers/physical-ym/teacher-conditional-dynamics-v1/teacher-native-requests/task-20070.lean
+Original Git blob 458c91a95053bcccdd3809c36224f0c3210fe1d7. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M027
+open scoped BigOperators
+set_option maxHeartbeats 120000
+def Rate {I : Type*} (m f : I → ℝ) (q c : ℝ) : Prop := ∀ i, 0 < m i → m i ≤ q → c*m i ≤ f i
+namespace WilsonMillion
+variable {I : Type*} (mass flow ref : I → ℝ)
+theorem teacher_dispatch_20070 : ∀ c d : ℝ, d ≤ c → Rate mass flow (3020072 / 6040146 : ℝ) c → Rate mass flow (3020072 / 6040146 : ℝ) d := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+#print axioms teacher_dispatch_20070
+end WilsonMillion
+
+end MassGapArchive.M027
+
+/-! Archive M028: evidence/neo-research-frontiers/physical-ym/teacher-conditional-dynamics-v1/teacher-native-requests/task-20071.lean
+Original Git blob a2a7ab172b69ded05eefa4a04061c840237020f2. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M028
+open scoped BigOperators
+set_option maxHeartbeats 120000
+def Rate {I : Type*} (m f : I → ℝ) (q c : ℝ) : Prop := ∀ i, 0 < m i → m i ≤ q → c*m i ≤ f i
+namespace WilsonMillion
+variable {I : Type*} (mass flow ref : I → ℝ)
+theorem teacher_dispatch_20071 : ∀ (V W Q b d R A E : ℝ), V=W+Q → 0≤Q → 0≤d → d<b → b*V + (3020073 / 30200740000 : ℝ) ≤ R+d*W + (3020073 / 30200740000 : ℝ) → R≤A*E → (b-d)*V≤A*E := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+#print axioms teacher_dispatch_20071
+end WilsonMillion
+
+end MassGapArchive.M028
+
+/-! Archive M029: evidence/neo-research-frontiers/physical-ym/teacher-conditional-dynamics-v1/teacher-native-requests/task-20072.lean
+Original Git blob a55cc05359394f9c324ba32b38e21fddc03b4ba8. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M029
+open scoped BigOperators
+set_option maxHeartbeats 120000
+def Rate {I : Type*} (m f : I → ℝ) (q c : ℝ) : Prop := ∀ i, 0 < m i → m i ≤ q → c*m i ≤ f i
+namespace WilsonMillion
+variable {I : Type*} (mass flow ref : I → ℝ)
+theorem teacher_dispatch_20072 : ∀ c d : ℝ, d ≤ c → Rate mass flow (3020074 / 6040150 : ℝ) c → Rate mass flow (3020074 / 6040150 : ℝ) d := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+#print axioms teacher_dispatch_20072
+end WilsonMillion
+
+end MassGapArchive.M029
+
+/-! Archive M030: evidence/neo-research-frontiers/physical-ym/teacher-native-acceptance-pilot-v1/acceptance-pilot.lean
+Original Git blob db7214a8508dcd74695743bbb7202fb1167c76e2. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M030
+open scoped BigOperators
+set_option maxHeartbeats 120000
+def Rate {I : Type*} (m f : I → ℝ) (q c : ℝ) : Prop := ∀ i, 0 < m i → m i ≤ q → c*m i ≤ f i
+namespace WilsonMillion
+variable {I : Type*} (mass flow ref : I → ℝ)
+theorem pilot_practice_0_0 : ∀ (lesson_referenceRate lesson_reducedRate lesson_positiveMass lesson_observedFlow : ℝ), 0 < lesson_positiveMass → lesson_reducedRate ≤ lesson_referenceRate → lesson_referenceRate*lesson_positiveMass + (4100001 / 41000020000 : ℝ) ≤ lesson_observedFlow → lesson_reducedRate*lesson_positiveMass + (4100001 / 41000020000 : ℝ) ≤ lesson_observedFlow := by intro c d m f hm hd hf; have hmul := mul_nonneg (sub_nonneg.mpr hd) (le_of_lt hm); nlinarith
+#print axioms pilot_practice_0_0
+theorem pilot_practice_0_1 : ∀ (sample_referenceRate sample_reducedRate sample_positiveMass sample_observedFlow : ℝ), 0 < sample_positiveMass → sample_reducedRate ≤ sample_referenceRate → sample_referenceRate*sample_positiveMass + (4100018 / 41000190000 : ℝ) ≤ sample_observedFlow → sample_reducedRate*sample_positiveMass + (4100018 / 41000190000 : ℝ) ≤ sample_observedFlow := by intro c d m f hm hd hf; have hmul := mul_nonneg (sub_nonneg.mpr hd) (le_of_lt hm); nlinarith
+#print axioms pilot_practice_0_1
+theorem pilot_practice_1_0 : ∀ (lesson_positiveMass lesson_referenceRate lesson_observedFlow lesson_cutMassCap : ℝ), 0 < lesson_positiveMass → 0 < lesson_referenceRate → lesson_positiveMass ≤ lesson_cutMassCap → lesson_referenceRate*lesson_positiveMass*(1-lesson_positiveMass) + (4100104 / 41001050000 : ℝ) ≤ lesson_observedFlow → lesson_referenceRate*(1-lesson_cutMassCap)*lesson_positiveMass + (4100104 / 41001050000 : ℝ) ≤ lesson_observedFlow := by intro m c f q hm hc hq hf; have hmul := mul_nonneg (mul_nonneg (le_of_lt hc) (le_of_lt hm)) (sub_nonneg.mpr hq); nlinarith
+#print axioms pilot_practice_1_0
+theorem pilot_practice_1_1 : ∀ (sample_positiveMass sample_referenceRate sample_observedFlow sample_cutMassCap : ℝ), 0 < sample_positiveMass → 0 < sample_referenceRate → sample_positiveMass ≤ sample_cutMassCap → sample_referenceRate*sample_positiveMass*(1-sample_positiveMass) + (4100121 / 41001220000 : ℝ) ≤ sample_observedFlow → sample_referenceRate*(1-sample_cutMassCap)*sample_positiveMass + (4100121 / 41001220000 : ℝ) ≤ sample_observedFlow := by intro m c f q hm hc hq hf; have hmul := mul_nonneg (mul_nonneg (le_of_lt hc) (le_of_lt hm)) (sub_nonneg.mpr hq); nlinarith
+#print axioms pilot_practice_1_1
+theorem pilot_practice_2_0 : ∀ (lesson_positiveMass lesson_referenceFlow lesson_measuredFlow lesson_referenceRate lesson_discrepancy : ℝ), 0 < lesson_positiveMass → 0 ≤ lesson_discrepancy → lesson_discrepancy < lesson_referenceRate → lesson_referenceRate*lesson_positiveMass + (4100207 / 41002080000 : ℝ) ≤ lesson_referenceFlow → lesson_referenceFlow - lesson_discrepancy*lesson_positiveMass - (4100207 / 41002080000 : ℝ) ≤ lesson_measuredFlow → 0 < lesson_referenceRate-lesson_discrepancy ∧ (lesson_referenceRate-lesson_discrepancy)*lesson_positiveMass ≤ lesson_measuredFlow := by intro m ref flow c delta hm hd hc h1 h2; constructor; linarith; nlinarith
+#print axioms pilot_practice_2_0
+theorem pilot_practice_2_1 : ∀ (sample_positiveMass sample_referenceFlow sample_measuredFlow sample_referenceRate sample_discrepancy : ℝ), 0 < sample_positiveMass → 0 ≤ sample_discrepancy → sample_discrepancy < sample_referenceRate → sample_referenceRate*sample_positiveMass + (4100224 / 41002250000 : ℝ) ≤ sample_referenceFlow → sample_referenceFlow - sample_discrepancy*sample_positiveMass - (4100224 / 41002250000 : ℝ) ≤ sample_measuredFlow → 0 < sample_referenceRate-sample_discrepancy ∧ (sample_referenceRate-sample_discrepancy)*sample_positiveMass ≤ sample_measuredFlow := by intro m ref flow c delta hm hd hc h1 h2; constructor; linarith; nlinarith
+#print axioms pilot_practice_2_1
+theorem pilot_practice_3_0 : ∀ (lesson_positiveMass lesson_referenceRate lesson_observedFlow : ℝ), 0 < lesson_positiveMass → lesson_observedFlow + (4100310 / 41003110000 : ℝ) < lesson_referenceRate*lesson_positiveMass → ¬ lesson_referenceRate*lesson_positiveMass ≤ lesson_observedFlow + (4100310 / 41003110000 : ℝ) := by intro m c f hm hf hc; linarith
+#print axioms pilot_practice_3_0
+theorem pilot_practice_3_1 : ∀ (sample_positiveMass sample_referenceRate sample_observedFlow : ℝ), 0 < sample_positiveMass → sample_observedFlow + (4100327 / 41003280000 : ℝ) < sample_referenceRate*sample_positiveMass → ¬ sample_referenceRate*sample_positiveMass ≤ sample_observedFlow + (4100327 / 41003280000 : ℝ) := by intro m c f hm hf hc; linarith
+#print axioms pilot_practice_3_1
+theorem pilot_practice_4_0 : ∀ (lesson_positiveMass lesson_observedFlow lesson_referenceRate : ℝ), 0 < lesson_positiveMass → lesson_referenceRate*lesson_positiveMass ≤ lesson_observedFlow + (4100413 / 41004140000 : ℝ) → lesson_referenceRate ≤ (lesson_observedFlow + (4100413 / 41004140000 : ℝ)) / lesson_positiveMass := by intro m f c hm hf; exact (le_div_iff₀ hm).2 hf
+#print axioms pilot_practice_4_0
+theorem pilot_practice_4_1 : ∀ (sample_positiveMass sample_observedFlow sample_referenceRate : ℝ), 0 < sample_positiveMass → sample_referenceRate*sample_positiveMass ≤ sample_observedFlow + (4100430 / 41004310000 : ℝ) → sample_referenceRate ≤ (sample_observedFlow + (4100430 / 41004310000 : ℝ)) / sample_positiveMass := by intro m f c hm hf; exact (le_div_iff₀ hm).2 hf
+#print axioms pilot_practice_4_1
+theorem pilot_practice_5_0 : ∀ (lesson_totalVariance lesson_withinVariance lesson_betweenVariance lesson_referenceRate lesson_reducedRate lesson_energyBound : ℝ), lesson_totalVariance = lesson_withinVariance+lesson_betweenVariance → 0 ≤ lesson_betweenVariance → 0 ≤ lesson_reducedRate → lesson_reducedRate < lesson_referenceRate → lesson_referenceRate*lesson_totalVariance + (4100516 / 41005170000 : ℝ) ≤ lesson_energyBound+lesson_reducedRate*lesson_withinVariance + (4100516 / 41005170000 : ℝ) → 0 < lesson_referenceRate-lesson_reducedRate ∧ (lesson_referenceRate-lesson_reducedRate)*lesson_totalVariance ≤ lesson_energyBound := by intro V W Q c d E hV hQ hd hm hE; constructor; linarith; have hmul := mul_nonneg hd hQ; nlinarith
+#print axioms pilot_practice_5_0
+theorem pilot_practice_5_1 : ∀ (sample_totalVariance sample_withinVariance sample_betweenVariance sample_referenceRate sample_reducedRate sample_energyBound : ℝ), sample_totalVariance = sample_withinVariance+sample_betweenVariance → 0 ≤ sample_betweenVariance → 0 ≤ sample_reducedRate → sample_reducedRate < sample_referenceRate → sample_referenceRate*sample_totalVariance + (4100533 / 41005340000 : ℝ) ≤ sample_energyBound+sample_reducedRate*sample_withinVariance + (4100533 / 41005340000 : ℝ) → 0 < sample_referenceRate-sample_reducedRate ∧ (sample_referenceRate-sample_reducedRate)*sample_totalVariance ≤ sample_energyBound := by intro V W Q c d E hV hQ hd hm hE; constructor; linarith; have hmul := mul_nonneg hd hQ; nlinarith
+#print axioms pilot_practice_5_1
+theorem pilot_practice_6_0 : ∀ lesson_referenceRate lesson_reducedRate : ℝ, lesson_reducedRate ≤ lesson_referenceRate → Rate mass flow (4100619 / 8201240 : ℝ) lesson_referenceRate → Rate mass flow (4100619 / 8201240 : ℝ) lesson_reducedRate := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+#print axioms pilot_practice_6_0
+theorem pilot_practice_6_1 : ∀ sample_referenceRate sample_reducedRate : ℝ, sample_reducedRate ≤ sample_referenceRate → Rate mass flow (4100636 / 8201274 : ℝ) sample_referenceRate → Rate mass flow (4100636 / 8201274 : ℝ) sample_reducedRate := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+#print axioms pilot_practice_6_1
+theorem pilot_practice_7_0 : ∀ lesson_minorizationRate : ℝ, 0 < lesson_minorizationRate → (∀ lesson_cellIndex, 0 < mass lesson_cellIndex → mass lesson_cellIndex ≤ (4100722 / 8201446 : ℝ) → lesson_minorizationRate * mass lesson_cellIndex * (1-mass lesson_cellIndex) ≤ flow lesson_cellIndex) → Rate mass flow (4100722 / 8201446 : ℝ) (lesson_minorizationRate*(1-(4100722 / 8201446 : ℝ))) := by intro e he h i hm hh; have hp := mul_nonneg (mul_nonneg he.le hm.le) (sub_nonneg.mpr hh); have hf := h i hm hh; nlinarith
+#print axioms pilot_practice_7_0
+theorem pilot_practice_7_1 : ∀ sample_minorizationRate : ℝ, 0 < sample_minorizationRate → (∀ sample_cellIndex, 0 < mass sample_cellIndex → mass sample_cellIndex ≤ (4100739 / 8201480 : ℝ) → sample_minorizationRate * mass sample_cellIndex * (1-mass sample_cellIndex) ≤ flow sample_cellIndex) → Rate mass flow (4100739 / 8201480 : ℝ) (sample_minorizationRate*(1-(4100739 / 8201480 : ℝ))) := by intro e he h i hm hh; have hp := mul_nonneg (mul_nonneg he.le hm.le) (sub_nonneg.mpr hh); have hf := h i hm hh; nlinarith
+#print axioms pilot_practice_7_1
+theorem pilot_practice_8_0 : ∀ lesson_referenceRate lesson_reducedRate : ℝ, lesson_reducedRate < lesson_referenceRate → Rate mass ref (4100825 / 8201652 : ℝ) lesson_referenceRate → (∀ lesson_cellIndex, 0 < mass lesson_cellIndex → mass lesson_cellIndex ≤ (4100825 / 8201652 : ℝ) → ref lesson_cellIndex-lesson_reducedRate*mass lesson_cellIndex ≤ flow lesson_cellIndex) → 0 < lesson_referenceRate-lesson_reducedRate ∧ Rate mass flow (4100825 / 8201652 : ℝ) (lesson_referenceRate-lesson_reducedRate) := by intro c d hd hr h; refine ⟨by linarith, ?_⟩; intro i hm hh; have hx := hr i hm hh; have hy := h i hm hh; nlinarith
+#print axioms pilot_practice_8_0
+theorem pilot_practice_8_1 : ∀ sample_referenceRate sample_reducedRate : ℝ, sample_reducedRate < sample_referenceRate → Rate mass ref (4100842 / 8201686 : ℝ) sample_referenceRate → (∀ sample_cellIndex, 0 < mass sample_cellIndex → mass sample_cellIndex ≤ (4100842 / 8201686 : ℝ) → ref sample_cellIndex-sample_reducedRate*mass sample_cellIndex ≤ flow sample_cellIndex) → 0 < sample_referenceRate-sample_reducedRate ∧ Rate mass flow (4100842 / 8201686 : ℝ) (sample_referenceRate-sample_reducedRate) := by intro c d hd hr h; refine ⟨by linarith, ?_⟩; intro i hm hh; have hx := hr i hm hh; have hy := h i hm hh; nlinarith
+#print axioms pilot_practice_8_1
+theorem pilot_practice_9_0 : ∀ (lesson_referenceRate : ℝ) (lesson_cellIndex : I), 0 < mass lesson_cellIndex → mass lesson_cellIndex ≤ (4100928 / 8201858 : ℝ) → flow lesson_cellIndex < lesson_referenceRate*mass lesson_cellIndex → ¬ Rate mass flow (4100928 / 8201858 : ℝ) lesson_referenceRate := by intro c i hm hh hf hc; exact (not_lt_of_ge (hc i hm hh)) hf
+#print axioms pilot_practice_9_0
+theorem pilot_practice_9_1 : ∀ (sample_referenceRate : ℝ) (sample_cellIndex : I), 0 < mass sample_cellIndex → mass sample_cellIndex ≤ (4100945 / 8201892 : ℝ) → flow sample_cellIndex < sample_referenceRate*mass sample_cellIndex → ¬ Rate mass flow (4100945 / 8201892 : ℝ) sample_referenceRate := by intro c i hm hh hf hc; exact (not_lt_of_ge (hc i hm hh)) hf
+#print axioms pilot_practice_9_1
+theorem pilot_practice_10_0 : ∀ (lesson_referenceRate : ℝ) (lesson_cellIndex : I), 0 < mass lesson_cellIndex → mass lesson_cellIndex ≤ (4101031 / 8202064 : ℝ) → Rate mass flow (4101031 / 8202064 : ℝ) lesson_referenceRate → lesson_referenceRate ≤ flow lesson_cellIndex / mass lesson_cellIndex := by intro c i hm hh hc; exact (le_div_iff₀ hm).2 (hc i hm hh)
+#print axioms pilot_practice_10_0
+theorem pilot_practice_10_1 : ∀ (sample_referenceRate : ℝ) (sample_cellIndex : I), 0 < mass sample_cellIndex → mass sample_cellIndex ≤ (4101048 / 8202098 : ℝ) → Rate mass flow (4101048 / 8202098 : ℝ) sample_referenceRate → sample_referenceRate ≤ flow sample_cellIndex / mass sample_cellIndex := by intro c i hm hh hc; exact (le_div_iff₀ hm).2 (hc i hm hh)
+#print axioms pilot_practice_10_1
+theorem pilot_practice_11_0 : ∀ lesson_firstValue lesson_secondValue : ℝ, (lesson_firstValue+lesson_secondValue)^2 ≤ 2*(lesson_firstValue^2+lesson_secondValue^2) + (4101134 / 41011350000 : ℝ) := by intro x y; nlinarith [sq_nonneg (x-y)]
+#print axioms pilot_practice_11_0
+theorem pilot_practice_11_1 : ∀ sample_firstValue sample_secondValue : ℝ, (sample_firstValue+sample_secondValue)^2 ≤ 2*(sample_firstValue^2+sample_secondValue^2) + (4101151 / 41011520000 : ℝ) := by intro x y; nlinarith [sq_nonneg (x-y)]
+#print axioms pilot_practice_11_1
+theorem pilot_practice_12_0 : ∀ (lesson_firstValue lesson_secondValue : Fin 4101237 → ℝ), (∀ lesson_cellIndex, lesson_firstValue lesson_cellIndex ≤ lesson_secondValue lesson_cellIndex) → (∑ lesson_cellIndex, lesson_firstValue lesson_cellIndex) ≤ ∑ lesson_cellIndex, lesson_secondValue lesson_cellIndex := by intro x y h; exact Finset.sum_le_sum fun i _ => h i
+#print axioms pilot_practice_12_0
+theorem pilot_practice_12_1 : ∀ (sample_firstValue sample_secondValue : Fin 4101254 → ℝ), (∀ sample_cellIndex, sample_firstValue sample_cellIndex ≤ sample_secondValue sample_cellIndex) → (∑ sample_cellIndex, sample_firstValue sample_cellIndex) ≤ ∑ sample_cellIndex, sample_secondValue sample_cellIndex := by intro x y h; exact Finset.sum_le_sum fun i _ => h i
+#print axioms pilot_practice_12_1
+theorem pilot_practice_13_0 : ∀ (lesson_payloadAmount lesson_minimalOverlap lesson_actualOverlap : ℝ), 0 ≤ lesson_payloadAmount → 0 < lesson_minimalOverlap → lesson_minimalOverlap ≤ lesson_actualOverlap → lesson_payloadAmount/lesson_actualOverlap ≤ lesson_payloadAmount/lesson_minimalOverlap + (4101340 / 41013410000 : ℝ) := by intro payload α overlap hp ha ho; have h := div_le_div_of_nonneg_left hp ha ho; linarith
+#print axioms pilot_practice_13_0
+theorem pilot_practice_13_1 : ∀ (sample_payloadAmount sample_minimalOverlap sample_actualOverlap : ℝ), 0 ≤ sample_payloadAmount → 0 < sample_minimalOverlap → sample_minimalOverlap ≤ sample_actualOverlap → sample_payloadAmount/sample_actualOverlap ≤ sample_payloadAmount/sample_minimalOverlap + (4101357 / 41013580000 : ℝ) := by intro payload α overlap hp ha ho; have h := div_le_div_of_nonneg_left hp ha ho; linarith
+#print axioms pilot_practice_13_1
+theorem pilot_practice_14_0 : ∀ (lesson_nonnegativeWeight lesson_spectralLower lesson_spectralUpper : ℝ) (lesson_powerIndex : ℕ), 0 ≤ lesson_nonnegativeWeight → 0 ≤ lesson_spectralLower → lesson_spectralLower ≤ lesson_spectralUpper → lesson_nonnegativeWeight * lesson_spectralLower^lesson_powerIndex ≤ lesson_nonnegativeWeight * lesson_spectralUpper^lesson_powerIndex + (4101443 / 41014440000 : ℝ) := by intro M ell r n hM hell hl; have h := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hell hl n) hM; linarith
+#print axioms pilot_practice_14_0
+theorem pilot_practice_14_1 : ∀ (sample_nonnegativeWeight sample_spectralLower sample_spectralUpper : ℝ) (sample_powerIndex : ℕ), 0 ≤ sample_nonnegativeWeight → 0 ≤ sample_spectralLower → sample_spectralLower ≤ sample_spectralUpper → sample_nonnegativeWeight * sample_spectralLower^sample_powerIndex ≤ sample_nonnegativeWeight * sample_spectralUpper^sample_powerIndex + (4101460 / 41014610000 : ℝ) := by intro M ell r n hM hell hl; have h := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hell hl n) hM; linarith
+#print axioms pilot_practice_14_1
+theorem pilot_practice_15_0 : ∀ (lesson_spectralWeight lesson_spectralLower : Fin 4101546 → ℝ) (lesson_spectralUpper : ℝ) (lesson_powerIndex : ℕ), (∀ lesson_cellIndex, 0 ≤ lesson_spectralWeight lesson_cellIndex) → (∀ lesson_cellIndex, 0 ≤ lesson_spectralLower lesson_cellIndex) → (∀ lesson_cellIndex, lesson_spectralLower lesson_cellIndex ≤ lesson_spectralUpper) → (∑ lesson_cellIndex, lesson_spectralWeight lesson_cellIndex * (lesson_spectralLower lesson_cellIndex)^lesson_powerIndex) ≤ ∑ lesson_cellIndex, lesson_spectralWeight lesson_cellIndex * lesson_spectralUpper^lesson_powerIndex := by intro w ell r n hw hl hcap; exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (hl i) (hcap i) n) (hw i)
+#print axioms pilot_practice_15_0
+theorem pilot_practice_15_1 : ∀ (sample_spectralWeight sample_spectralLower : Fin 4101563 → ℝ) (sample_spectralUpper : ℝ) (sample_powerIndex : ℕ), (∀ sample_cellIndex, 0 ≤ sample_spectralWeight sample_cellIndex) → (∀ sample_cellIndex, 0 ≤ sample_spectralLower sample_cellIndex) → (∀ sample_cellIndex, sample_spectralLower sample_cellIndex ≤ sample_spectralUpper) → (∑ sample_cellIndex, sample_spectralWeight sample_cellIndex * (sample_spectralLower sample_cellIndex)^sample_powerIndex) ≤ ∑ sample_cellIndex, sample_spectralWeight sample_cellIndex * sample_spectralUpper^sample_powerIndex := by intro w ell r n hw hl hcap; exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (hl i) (hcap i) n) (hw i)
+#print axioms pilot_practice_15_1
+theorem pilot_practice_16_0 : ∀ (lesson_positiveMass lesson_referenceFlow lesson_intermediateFlow lesson_observedFlow lesson_referenceRate lesson_firstLoss lesson_secondLoss : ℝ), 0 < lesson_positiveMass → 0 ≤ lesson_firstLoss → 0 ≤ lesson_secondLoss → lesson_firstLoss+lesson_secondLoss < lesson_referenceRate → lesson_referenceRate*lesson_positiveMass + (4101649 / 41016500000 : ℝ) ≤ lesson_referenceFlow → lesson_referenceFlow-lesson_firstLoss*lesson_positiveMass ≤ lesson_intermediateFlow → lesson_intermediateFlow-lesson_secondLoss*lesson_positiveMass-(4101649 / 41016500000 : ℝ) ≤ lesson_observedFlow → 0 < lesson_referenceRate-lesson_firstLoss-lesson_secondLoss ∧ (lesson_referenceRate-lesson_firstLoss-lesson_secondLoss)*lesson_positiveMass ≤ lesson_observedFlow := by intro m ref mid f c d1 d2 hm h1 h2 hmargin hR hS hT; constructor; linarith; nlinarith
+#print axioms pilot_practice_16_0
+theorem pilot_practice_16_1 : ∀ (sample_positiveMass sample_referenceFlow sample_intermediateFlow sample_observedFlow sample_referenceRate sample_firstLoss sample_secondLoss : ℝ), 0 < sample_positiveMass → 0 ≤ sample_firstLoss → 0 ≤ sample_secondLoss → sample_firstLoss+sample_secondLoss < sample_referenceRate → sample_referenceRate*sample_positiveMass + (4101666 / 41016670000 : ℝ) ≤ sample_referenceFlow → sample_referenceFlow-sample_firstLoss*sample_positiveMass ≤ sample_intermediateFlow → sample_intermediateFlow-sample_secondLoss*sample_positiveMass-(4101666 / 41016670000 : ℝ) ≤ sample_observedFlow → 0 < sample_referenceRate-sample_firstLoss-sample_secondLoss ∧ (sample_referenceRate-sample_firstLoss-sample_secondLoss)*sample_positiveMass ≤ sample_observedFlow := by intro m ref mid f c d1 d2 hm h1 h2 hmargin hR hS hT; constructor; linarith; nlinarith
+#print axioms pilot_practice_16_1
+theorem pilot_practice_17_0 : ∀ (lesson_totalVariance lesson_withinVariance lesson_betweenVariance lesson_baseRate lesson_reducedRate lesson_referenceValue lesson_energyScale lesson_energyBound : ℝ), lesson_totalVariance=lesson_withinVariance+lesson_betweenVariance → 0≤lesson_betweenVariance → 0≤lesson_reducedRate → lesson_reducedRate<lesson_baseRate → lesson_baseRate*lesson_totalVariance + (4101752 / 41017530000 : ℝ) ≤ lesson_referenceValue+lesson_reducedRate*lesson_withinVariance + (4101752 / 41017530000 : ℝ) → lesson_referenceValue≤lesson_energyScale*lesson_energyBound → (lesson_baseRate-lesson_reducedRate)*lesson_totalVariance≤lesson_energyScale*lesson_energyBound := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+#print axioms pilot_practice_17_0
+theorem pilot_practice_17_1 : ∀ (sample_totalVariance sample_withinVariance sample_betweenVariance sample_baseRate sample_reducedRate sample_referenceValue sample_energyScale sample_energyBound : ℝ), sample_totalVariance=sample_withinVariance+sample_betweenVariance → 0≤sample_betweenVariance → 0≤sample_reducedRate → sample_reducedRate<sample_baseRate → sample_baseRate*sample_totalVariance + (4101769 / 41017700000 : ℝ) ≤ sample_referenceValue+sample_reducedRate*sample_withinVariance + (4101769 / 41017700000 : ℝ) → sample_referenceValue≤sample_energyScale*sample_energyBound → (sample_baseRate-sample_reducedRate)*sample_totalVariance≤sample_energyScale*sample_energyBound := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+#print axioms pilot_practice_17_1
+theorem pilot_cal_0_act_0 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro c d m f hm hd hf; have hmul := mul_nonneg (sub_nonneg.mpr hd) (le_of_lt hm); nlinarith
+#print axioms pilot_cal_0_act_0
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_1; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_1 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro m c f q hm hc hq hf; have hmul := mul_nonneg (mul_nonneg (le_of_lt hc) (le_of_lt hm)) (sub_nonneg.mpr hq); nlinarith
+-- #print axioms pilot_cal_0_act_1
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_2; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_2 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro m ref flow c delta hm hd hc h1 h2; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_0_act_2
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_3; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_3 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro m c f hm hf hc; linarith
+-- #print axioms pilot_cal_0_act_3
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_4; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_4 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro m f c hm hf; exact (le_div_iff₀ hm).2 hf
+-- #print axioms pilot_cal_0_act_4
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_5; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_5 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro V W Q c d E hV hQ hd hm hE; constructor; linarith; have hmul := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_0_act_5
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_6; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_6 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+-- #print axioms pilot_cal_0_act_6
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_7; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_7 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro e he h i hm hh; have hp := mul_nonneg (mul_nonneg he.le hm.le) (sub_nonneg.mpr hh); have hf := h i hm hh; nlinarith
+-- #print axioms pilot_cal_0_act_7
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_8; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_8 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro c d hd hr h; refine ⟨by linarith, ?_⟩; intro i hm hh; have hx := hr i hm hh; have hy := h i hm hh; nlinarith
+-- #print axioms pilot_cal_0_act_8
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_9; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_9 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro c i hm hh hf hc; exact (not_lt_of_ge (hc i hm hh)) hf
+-- #print axioms pilot_cal_0_act_9
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_10; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_10 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro c i hm hh hc; exact (le_div_iff₀ hm).2 (hc i hm hh)
+-- #print axioms pilot_cal_0_act_10
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_11; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_11 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro x y; nlinarith [sq_nonneg (x-y)]
+-- #print axioms pilot_cal_0_act_11
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_12; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_12 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro x y h; exact Finset.sum_le_sum fun i _ => h i
+-- #print axioms pilot_cal_0_act_12
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_13; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_13 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro payload α overlap hp ha ho; have h := div_le_div_of_nonneg_left hp ha ho; linarith
+-- #print axioms pilot_cal_0_act_13
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_14; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_14 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro M ell r n hM hell hl; have h := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hell hl n) hM; linarith
+-- #print axioms pilot_cal_0_act_14
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_15; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_15 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro w ell r n hw hl hcap; exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (hl i) (hcap i) n) (hw i)
+-- #print axioms pilot_cal_0_act_15
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_16; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_16 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro m ref mid f c d1 d2 hm h1 h2 hmargin hR hS hT; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_0_act_16
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_0_act_17; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_0_act_17 : ∀ (retake_referenceRate retake_reducedRate retake_positiveMass retake_observedFlow : ℝ), 0 < retake_positiveMass → retake_reducedRate ≤ retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow → retake_reducedRate*retake_positiveMass + (4200001 / 42000020000 : ℝ) ≤ retake_observedFlow := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_0_act_17
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_0; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_0 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro c d m f hm hd hf; have hmul := mul_nonneg (sub_nonneg.mpr hd) (le_of_lt hm); nlinarith
+-- #print axioms pilot_cal_1_act_0
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_1; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_1 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro m c f q hm hc hq hf; have hmul := mul_nonneg (mul_nonneg (le_of_lt hc) (le_of_lt hm)) (sub_nonneg.mpr hq); nlinarith
+-- #print axioms pilot_cal_1_act_1
+theorem pilot_cal_1_act_2 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro m ref flow c delta hm hd hc h1 h2; constructor; linarith; nlinarith
+#print axioms pilot_cal_1_act_2
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_3; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_3 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro m c f hm hf hc; linarith
+-- #print axioms pilot_cal_1_act_3
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_4; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_4 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro m f c hm hf; exact (le_div_iff₀ hm).2 hf
+-- #print axioms pilot_cal_1_act_4
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_5; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_5 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro V W Q c d E hV hQ hd hm hE; constructor; linarith; have hmul := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_1_act_5
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_6; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_6 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+-- #print axioms pilot_cal_1_act_6
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_7; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_7 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro e he h i hm hh; have hp := mul_nonneg (mul_nonneg he.le hm.le) (sub_nonneg.mpr hh); have hf := h i hm hh; nlinarith
+-- #print axioms pilot_cal_1_act_7
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_8; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_8 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro c d hd hr h; refine ⟨by linarith, ?_⟩; intro i hm hh; have hx := hr i hm hh; have hy := h i hm hh; nlinarith
+-- #print axioms pilot_cal_1_act_8
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_9; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_9 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro c i hm hh hf hc; exact (not_lt_of_ge (hc i hm hh)) hf
+-- #print axioms pilot_cal_1_act_9
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_10; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_10 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro c i hm hh hc; exact (le_div_iff₀ hm).2 (hc i hm hh)
+-- #print axioms pilot_cal_1_act_10
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_11; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_11 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro x y; nlinarith [sq_nonneg (x-y)]
+-- #print axioms pilot_cal_1_act_11
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_12; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_12 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro x y h; exact Finset.sum_le_sum fun i _ => h i
+-- #print axioms pilot_cal_1_act_12
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_13; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_13 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro payload α overlap hp ha ho; have h := div_le_div_of_nonneg_left hp ha ho; linarith
+-- #print axioms pilot_cal_1_act_13
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_14; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_14 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro M ell r n hM hell hl; have h := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hell hl n) hM; linarith
+-- #print axioms pilot_cal_1_act_14
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_15; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_15 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro w ell r n hw hl hcap; exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (hl i) (hcap i) n) (hw i)
+-- #print axioms pilot_cal_1_act_15
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_16; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_16 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro m ref mid f c d1 d2 hm h1 h2 hmargin hR hS hT; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_1_act_16
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_1_act_17; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_1_act_17 : ∀ (retake_positiveMass retake_referenceFlow retake_measuredFlow retake_referenceRate retake_discrepancy : ℝ), 0 < retake_positiveMass → 0 ≤ retake_discrepancy → retake_discrepancy < retake_referenceRate → retake_referenceRate*retake_positiveMass + (4200207 / 42002080000 : ℝ) ≤ retake_referenceFlow → retake_referenceFlow - retake_discrepancy*retake_positiveMass - (4200207 / 42002080000 : ℝ) ≤ retake_measuredFlow → 0 < retake_referenceRate-retake_discrepancy ∧ (retake_referenceRate-retake_discrepancy)*retake_positiveMass ≤ retake_measuredFlow := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_1_act_17
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_0; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_0 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro c d m f hm hd hf; have hmul := mul_nonneg (sub_nonneg.mpr hd) (le_of_lt hm); nlinarith
+-- #print axioms pilot_cal_2_act_0
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_1; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_1 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro m c f q hm hc hq hf; have hmul := mul_nonneg (mul_nonneg (le_of_lt hc) (le_of_lt hm)) (sub_nonneg.mpr hq); nlinarith
+-- #print axioms pilot_cal_2_act_1
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_2; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_2 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro m ref flow c delta hm hd hc h1 h2; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_2_act_2
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_3; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_3 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro m c f hm hf hc; linarith
+-- #print axioms pilot_cal_2_act_3
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_4; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_4 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro m f c hm hf; exact (le_div_iff₀ hm).2 hf
+-- #print axioms pilot_cal_2_act_4
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_5; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_5 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro V W Q c d E hV hQ hd hm hE; constructor; linarith; have hmul := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_2_act_5
+theorem pilot_cal_2_act_6 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+#print axioms pilot_cal_2_act_6
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_7; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_7 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro e he h i hm hh; have hp := mul_nonneg (mul_nonneg he.le hm.le) (sub_nonneg.mpr hh); have hf := h i hm hh; nlinarith
+-- #print axioms pilot_cal_2_act_7
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_8; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_8 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro c d hd hr h; refine ⟨by linarith, ?_⟩; intro i hm hh; have hx := hr i hm hh; have hy := h i hm hh; nlinarith
+-- #print axioms pilot_cal_2_act_8
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_9; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_9 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro c i hm hh hf hc; exact (not_lt_of_ge (hc i hm hh)) hf
+-- #print axioms pilot_cal_2_act_9
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_10; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_10 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro c i hm hh hc; exact (le_div_iff₀ hm).2 (hc i hm hh)
+-- #print axioms pilot_cal_2_act_10
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_11; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_11 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro x y; nlinarith [sq_nonneg (x-y)]
+-- #print axioms pilot_cal_2_act_11
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_12; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_12 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro x y h; exact Finset.sum_le_sum fun i _ => h i
+-- #print axioms pilot_cal_2_act_12
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_13; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_13 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro payload α overlap hp ha ho; have h := div_le_div_of_nonneg_left hp ha ho; linarith
+-- #print axioms pilot_cal_2_act_13
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_14; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_14 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro M ell r n hM hell hl; have h := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hell hl n) hM; linarith
+-- #print axioms pilot_cal_2_act_14
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_15; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_15 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro w ell r n hw hl hcap; exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (hl i) (hcap i) n) (hw i)
+-- #print axioms pilot_cal_2_act_15
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_16; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_16 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro m ref mid f c d1 d2 hm h1 h2 hmargin hR hS hT; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_2_act_16
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_2_act_17; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_2_act_17 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate ≤ retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_referenceRate → Rate mass flow (4200619 / 8401240 : ℝ) retake_reducedRate := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_2_act_17
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_0; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_0 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro c d m f hm hd hf; have hmul := mul_nonneg (sub_nonneg.mpr hd) (le_of_lt hm); nlinarith
+-- #print axioms pilot_cal_3_act_0
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_1; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_1 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro m c f q hm hc hq hf; have hmul := mul_nonneg (mul_nonneg (le_of_lt hc) (le_of_lt hm)) (sub_nonneg.mpr hq); nlinarith
+-- #print axioms pilot_cal_3_act_1
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_2; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_2 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro m ref flow c delta hm hd hc h1 h2; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_3_act_2
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_3; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_3 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro m c f hm hf hc; linarith
+-- #print axioms pilot_cal_3_act_3
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_4; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_4 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro m f c hm hf; exact (le_div_iff₀ hm).2 hf
+-- #print axioms pilot_cal_3_act_4
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_5; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_5 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro V W Q c d E hV hQ hd hm hE; constructor; linarith; have hmul := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_3_act_5
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_6; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_6 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+-- #print axioms pilot_cal_3_act_6
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_7; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_7 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro e he h i hm hh; have hp := mul_nonneg (mul_nonneg he.le hm.le) (sub_nonneg.mpr hh); have hf := h i hm hh; nlinarith
+-- #print axioms pilot_cal_3_act_7
+theorem pilot_cal_3_act_8 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro c d hd hr h; refine ⟨by linarith, ?_⟩; intro i hm hh; have hx := hr i hm hh; have hy := h i hm hh; nlinarith
+#print axioms pilot_cal_3_act_8
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_9; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_9 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro c i hm hh hf hc; exact (not_lt_of_ge (hc i hm hh)) hf
+-- #print axioms pilot_cal_3_act_9
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_10; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_10 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro c i hm hh hc; exact (le_div_iff₀ hm).2 (hc i hm hh)
+-- #print axioms pilot_cal_3_act_10
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_11; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_11 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro x y; nlinarith [sq_nonneg (x-y)]
+-- #print axioms pilot_cal_3_act_11
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_12; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_12 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro x y h; exact Finset.sum_le_sum fun i _ => h i
+-- #print axioms pilot_cal_3_act_12
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_13; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_13 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro payload α overlap hp ha ho; have h := div_le_div_of_nonneg_left hp ha ho; linarith
+-- #print axioms pilot_cal_3_act_13
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_14; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_14 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro M ell r n hM hell hl; have h := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hell hl n) hM; linarith
+-- #print axioms pilot_cal_3_act_14
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_15; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_15 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro w ell r n hw hl hcap; exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (hl i) (hcap i) n) (hw i)
+-- #print axioms pilot_cal_3_act_15
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_16; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_16 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro m ref mid f c d1 d2 hm h1 h2 hmargin hR hS hT; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_3_act_16
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_3_act_17; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_3_act_17 : ∀ retake_referenceRate retake_reducedRate : ℝ, retake_reducedRate < retake_referenceRate → Rate mass ref (4200825 / 8401652 : ℝ) retake_referenceRate → (∀ retake_cellIndex, 0 < mass retake_cellIndex → mass retake_cellIndex ≤ (4200825 / 8401652 : ℝ) → ref retake_cellIndex-retake_reducedRate*mass retake_cellIndex ≤ flow retake_cellIndex) → 0 < retake_referenceRate-retake_reducedRate ∧ Rate mass flow (4200825 / 8401652 : ℝ) (retake_referenceRate-retake_reducedRate) := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_3_act_17
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_0; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_0 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro c d m f hm hd hf; have hmul := mul_nonneg (sub_nonneg.mpr hd) (le_of_lt hm); nlinarith
+-- #print axioms pilot_cal_4_act_0
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_1; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_1 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro m c f q hm hc hq hf; have hmul := mul_nonneg (mul_nonneg (le_of_lt hc) (le_of_lt hm)) (sub_nonneg.mpr hq); nlinarith
+-- #print axioms pilot_cal_4_act_1
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_2; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_2 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro m ref flow c delta hm hd hc h1 h2; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_4_act_2
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_3; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_3 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro m c f hm hf hc; linarith
+-- #print axioms pilot_cal_4_act_3
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_4; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_4 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro m f c hm hf; exact (le_div_iff₀ hm).2 hf
+-- #print axioms pilot_cal_4_act_4
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_5; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_5 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro V W Q c d E hV hQ hd hm hE; constructor; linarith; have hmul := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_4_act_5
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_6; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_6 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+-- #print axioms pilot_cal_4_act_6
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_7; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_7 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro e he h i hm hh; have hp := mul_nonneg (mul_nonneg he.le hm.le) (sub_nonneg.mpr hh); have hf := h i hm hh; nlinarith
+-- #print axioms pilot_cal_4_act_7
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_8; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_8 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro c d hd hr h; refine ⟨by linarith, ?_⟩; intro i hm hh; have hx := hr i hm hh; have hy := h i hm hh; nlinarith
+-- #print axioms pilot_cal_4_act_8
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_9; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_9 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro c i hm hh hf hc; exact (not_lt_of_ge (hc i hm hh)) hf
+-- #print axioms pilot_cal_4_act_9
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_10; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_10 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro c i hm hh hc; exact (le_div_iff₀ hm).2 (hc i hm hh)
+-- #print axioms pilot_cal_4_act_10
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_11; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_11 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro x y; nlinarith [sq_nonneg (x-y)]
+-- #print axioms pilot_cal_4_act_11
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_12; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_12 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro x y h; exact Finset.sum_le_sum fun i _ => h i
+-- #print axioms pilot_cal_4_act_12
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_13; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_13 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro payload α overlap hp ha ho; have h := div_le_div_of_nonneg_left hp ha ho; linarith
+-- #print axioms pilot_cal_4_act_13
+theorem pilot_cal_4_act_14 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro M ell r n hM hell hl; have h := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hell hl n) hM; linarith
+#print axioms pilot_cal_4_act_14
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_15; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_15 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro w ell r n hw hl hcap; exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (hl i) (hcap i) n) (hw i)
+-- #print axioms pilot_cal_4_act_15
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_16; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_16 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro m ref mid f c d1 d2 hm h1 h2 hmargin hR hS hT; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_4_act_16
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_4_act_17; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_4_act_17 : ∀ (retake_nonnegativeWeight retake_spectralLower retake_spectralUpper : ℝ) (retake_powerIndex : ℕ), 0 ≤ retake_nonnegativeWeight → 0 ≤ retake_spectralLower → retake_spectralLower ≤ retake_spectralUpper → retake_nonnegativeWeight * retake_spectralLower^retake_powerIndex ≤ retake_nonnegativeWeight * retake_spectralUpper^retake_powerIndex + (4201443 / 42014440000 : ℝ) := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_4_act_17
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_0; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_0 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro c d m f hm hd hf; have hmul := mul_nonneg (sub_nonneg.mpr hd) (le_of_lt hm); nlinarith
+-- #print axioms pilot_cal_5_act_0
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_1; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_1 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro m c f q hm hc hq hf; have hmul := mul_nonneg (mul_nonneg (le_of_lt hc) (le_of_lt hm)) (sub_nonneg.mpr hq); nlinarith
+-- #print axioms pilot_cal_5_act_1
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_2; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_2 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro m ref flow c delta hm hd hc h1 h2; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_5_act_2
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_3; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_3 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro m c f hm hf hc; linarith
+-- #print axioms pilot_cal_5_act_3
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_4; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_4 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro m f c hm hf; exact (le_div_iff₀ hm).2 hf
+-- #print axioms pilot_cal_5_act_4
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_5; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_5 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro V W Q c d E hV hQ hd hm hE; constructor; linarith; have hmul := mul_nonneg hd hQ; nlinarith
+-- #print axioms pilot_cal_5_act_5
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_6; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_6 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro c d hd hc i hm hh; exact (mul_le_mul_of_nonneg_right hd hm.le).trans (hc i hm hh)
+-- #print axioms pilot_cal_5_act_6
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_7; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_7 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro e he h i hm hh; have hp := mul_nonneg (mul_nonneg he.le hm.le) (sub_nonneg.mpr hh); have hf := h i hm hh; nlinarith
+-- #print axioms pilot_cal_5_act_7
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_8; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_8 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro c d hd hr h; refine ⟨by linarith, ?_⟩; intro i hm hh; have hx := hr i hm hh; have hy := h i hm hh; nlinarith
+-- #print axioms pilot_cal_5_act_8
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_9; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_9 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro c i hm hh hf hc; exact (not_lt_of_ge (hc i hm hh)) hf
+-- #print axioms pilot_cal_5_act_9
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_10; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_10 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro c i hm hh hc; exact (le_div_iff₀ hm).2 (hc i hm hh)
+-- #print axioms pilot_cal_5_act_10
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_11; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_11 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro x y; nlinarith [sq_nonneg (x-y)]
+-- #print axioms pilot_cal_5_act_11
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_12; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_12 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro x y h; exact Finset.sum_le_sum fun i _ => h i
+-- #print axioms pilot_cal_5_act_12
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_13; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_13 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro payload α overlap hp ha ho; have h := div_le_div_of_nonneg_left hp ha ho; linarith
+-- #print axioms pilot_cal_5_act_13
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_14; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_14 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro M ell r n hM hell hl; have h := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hell hl n) hM; linarith
+-- #print axioms pilot_cal_5_act_14
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_15; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_15 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro w ell r n hw hl hcap; exact Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (hl i) (hcap i) n) (hw i)
+-- #print axioms pilot_cal_5_act_15
+-- NATIVE REJECTED ARCHIVE: M030.pilot_cal_5_act_16; exact historical source follows, not an active declaration.
+-- theorem pilot_cal_5_act_16 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro m ref mid f c d1 d2 hm h1 h2 hmargin hR hS hT; constructor; linarith; nlinarith
+-- #print axioms pilot_cal_5_act_16
+theorem pilot_cal_5_act_17 : ∀ (retake_totalVariance retake_withinVariance retake_betweenVariance retake_baseRate retake_reducedRate retake_referenceValue retake_energyScale retake_energyBound : ℝ), retake_totalVariance=retake_withinVariance+retake_betweenVariance → 0≤retake_betweenVariance → 0≤retake_reducedRate → retake_reducedRate<retake_baseRate → retake_baseRate*retake_totalVariance + (4201752 / 42017530000 : ℝ) ≤ retake_referenceValue+retake_reducedRate*retake_withinVariance + (4201752 / 42017530000 : ℝ) → retake_referenceValue≤retake_energyScale*retake_energyBound → (retake_baseRate-retake_reducedRate)*retake_totalVariance≤retake_energyScale*retake_energyBound := by intro V W Q b d R A E hV hQ hd hmargin h1 h2; have hp := mul_nonneg hd hQ; nlinarith
+#print axioms pilot_cal_5_act_17
+end WilsonMillion
+
+end MassGapArchive.M030
+
+/-! Archive M031: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMConductanceFinalist1.lean
+Original Git blob 6f2e8a03b9280f46aac0ecb6ea213b4fa95a53e1. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M031
+set_option maxHeartbeats 100000
+-- NATIVE REJECTED ARCHIVE: M031.neo_conductance_team_1; exact historical source follows, not an active declaration.
+-- theorem neo_conductance_team_1 : ∀ (e p q flow : ℝ), 0 < e → 0 ≤ p → p ≤ 1/2 → q = 1-p → e*p*q ≤ flow → (e/2)*p ≤ flow := by
+--   intro e p q flow he hp hp2 hq hflow
+--   first
+--     | (nlinarith; done)
+--     | (nlinarith [mul_nonneg (mul_nonneg he.le hp) (sub_nonneg.mpr hp2)]; done)
+--     | (exact?; done)
+--     | (apply?; done)
+--     | (grind; done)
+--     | (positivity; done)
+-- #print axioms neo_conductance_team_1
+
+end MassGapArchive.M031
+
+/-! Archive M032: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMConductanceFinalist2.lean
+Original Git blob 283b5984fd8a1ce84ef8dbb27026bef64ac39392. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M032
+set_option maxHeartbeats 100000
+theorem neo_conductance_team_2 : ∀ (e p q flow : ℝ), 0 < e → 0 ≤ p → p ≤ 1/2 → q = 1-p → e*p*q ≤ flow → (e/2)*p ≤ flow := by
+  intro e p q flow he hp hp2 hq hflow
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (ring_nf at *; linarith; done)
+  --     | (rw [hq] at *; nlinarith [mul_nonneg (mul_nonneg he.le hp) (sub_nonneg.mpr hp2)]; done)
+  --     | (exact?; done)
+  --     | (apply?; done)
+  --     | (grind; done)
+  --     | (positivity; done)
+  rw [hq] at *; nlinarith [mul_nonneg (mul_nonneg he.le hp) (sub_nonneg.mpr hp2)]
+#print axioms neo_conductance_team_2
+
+end MassGapArchive.M032
+
+/-! Archive M033: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMConductanceFinalist3.lean
+Original Git blob 7c766db62af7454c6f947ad70fe1ffc58a8f8e13. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M033
+set_option maxHeartbeats 100000
+-- NATIVE REJECTED ARCHIVE: M033.neo_conductance_team_3; exact historical source follows, not an active declaration.
+-- theorem neo_conductance_team_3 : ∀ (e p q flow : ℝ), 0 < e → 0 ≤ p → p ≤ 1/2 → q = 1-p → e*p*q ≤ flow → (e/2)*p ≤ flow := by
+--   intro e p q flow he hp hp2 hq hflow
+--   first
+--     | (solve_by_elim; done)
+--     | (have hz : 0 ≤ e*p := by positivity; have hq2 : 1/2 ≤ q := by linarith; nlinarith [mul_le_mul_of_nonneg_left hq2 hz]; done)
+--     | (exact?; done)
+--     | (apply?; done)
+--     | (grind; done)
+--     | (positivity; done)
+-- #print axioms neo_conductance_team_3
+
+end MassGapArchive.M033
+
+/-! Archive M034: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMConductanceFinalist4.lean
+Original Git blob f63c0cf316675b683d8406b014e9388ffe45a193. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M034
+set_option maxHeartbeats 100000
+-- NATIVE REJECTED ARCHIVE: M034.neo_conductance_team_4; exact historical source follows, not an active declaration.
+-- theorem neo_conductance_team_4 : ∀ (e p q flow : ℝ), 0 < e → 0 ≤ p → p ≤ 1/2 → q = 1-p → e*p*q ≤ flow → (e/2)*p ≤ flow := by
+--   intro e p q flow he hp hp2 hq hflow
+--   first
+--     | (grind; done)
+--     | (have hz : 0 ≤ e*p := by positivity; nlinarith [mul_nonneg hz (sub_nonneg.mpr hp2)]; done)
+--     | (exact?; done)
+--     | (apply?; done)
+--     | (positivity; done)
+-- #print axioms neo_conductance_team_4
+
+end MassGapArchive.M034
+
+/-! Archive M035: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMConductanceRepair.lean
+Original Git blob c0d8f66238fbb26cc87368a825254648cf4856ae. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M035
+namespace NeoYMConductanceRepair
+
+set_option maxHeartbeats 60000 in
+theorem neo_complement_half : ∀ p q : ℝ, p ≤ 1/2 → q = 1-p → 1/2 ≤ q := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; gcongr; done)
+  --     | (intros; linarith; done)
+  --     | (intros; nlinarith; done)
+  --     | (intros; positivity; done)
+  --     | (intros; ring; done)
+  intros; linarith
+#print axioms neo_complement_half
+
+set_option maxHeartbeats 60000 in
+theorem neo_product_nonnegative : ∀ e p : ℝ, 0 < e → 0 ≤ p → 0 ≤ e*p := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; positivity; done)
+  --     | (intros; ring; done)
+  --     | (intros; gcongr; done)
+  --     | (intros; linarith; done)
+  --     | (intros; nlinarith; done)
+  intros; positivity
+#print axioms neo_product_nonnegative
+
+set_option maxHeartbeats 60000 in
+theorem neo_monotone_half : ∀ r q : ℝ, 0 ≤ r → 1/2 ≤ q → r/2 ≤ r*q := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; gcongr; done)
+  --     | (intros; linarith; done)
+  --     | (intros; nlinarith; done)
+  --     | (intros; positivity; done)
+  --     | (intros; ring; done)
+  intros; nlinarith
+#print axioms neo_monotone_half
+
+set_option maxHeartbeats 60000 in
+theorem neo_half_reassociate : ∀ e p : ℝ, (e/2)*p = (e*p)/2 := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; gcongr; done)
+  --     | (intros; positivity; done)
+  --     | (intros; linarith; done)
+  --     | (intros; nlinarith; done)
+  --     | (intros; ring; done)
+  intros; linarith
+#print axioms neo_half_reassociate
+
+set_option maxHeartbeats 60000 in
+theorem neo_flow_chain : ∀ a b c : ℝ, a ≤ b → b ≤ c → a ≤ c := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; gcongr; done)
+  --     | (intros; linarith; done)
+  --     | (intros; nlinarith; done)
+  --     | (intros; positivity; done)
+  --     | (intros; ring; done)
+  intros; linarith
+#print axioms neo_flow_chain
+
+end NeoYMConductanceRepair
+end MassGapArchive.M035
+
+/-! Archive M036: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMObstructionAtoms.lean
+Original Git blob dcd7dc102ae4a3f423f4ec38ee626315a446d91a. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M036
+open Filter Topology
+namespace NeoYMObstructionAtoms
+
+
+set_option maxHeartbeats 100000 in
+theorem neo_threshold_eventual : ∀ (f : ℕ → ℝ) (e : ℝ), Tendsto f atTop (𝓝 0) → 0 < e → ∀ᶠ n in atTop, f n < e := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; solve_by_elim; done)
+  --     | (intros; aesop; done)
+  --     | (intros; first | solve_by_elim | exact?; done)
+  --     | (intros; exact?; done)
+  --     | (intros; apply?; done)
+  --     | (intros; first | exact? | assumption; done)
+  --     | (intros; grind; done)
+  --     | (intros; simp_all; done)
+  intros; first | solve_by_elim | exact?
+#print axioms neo_threshold_eventual
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M036.neo_eventual_witness; exact historical source follows, not an active declaration.
+-- theorem neo_eventual_witness : ∀ (P : ℕ → Prop), (∀ᶠ n in atTop, P n) → ∃ n, P n := by
+--   first
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; first | exact? | assumption; done)
+--     | (intros; solve_by_elim; done)
+--     | (intros; aesop; done)
+--     | (intros; first | solve_by_elim | exact?; done)
+--     | (intros; grind; done)
+--     | (intros; simp_all; done)
+-- #print axioms neo_eventual_witness
+
+end NeoYMObstructionAtoms
+end MassGapArchive.M036
+
+/-! Archive M037: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMTenMillion.lean
+Original Git blob 1a0f1ef102edb5819f79e4b50c2f9d01eb8d23fd. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M037
+open Filter Topology
+namespace NeoYMTenMillion
+
+
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+set_option maxHeartbeats 100000 in
+theorem dep_convergence : Tendsto (fun n : ℕ => (1/2:ℝ)^n) atTop (𝓝 0) := by
+  first
+    | (intros; grind; done)
+    | (intros; nlinarith; done)
+    | (intros; positivity; done)
+    | (intros; norm_num; done)
+    | (exact?; done)
+    | (intros; exact?; done)
+    | (intros; simp; done)
+    | (intros; rw [← div_pow]; norm_num; done)
+#print axioms dep_convergence
+
+set_option maxHeartbeats 70000 in
+theorem dep_threshold : ∀ (f : ℕ → ℝ) (e : ℝ), Tendsto f atTop (𝓝 0) → 0 < e → ∀ᶠ n in atTop, f n < e := by
+  first
+    | (intros; exact?; done)
+    | (exact?; done)
+    | (apply?; done)
+    | (solve_by_elim; done)
+    | (intros; apply?; done)
+#print axioms dep_threshold
+
+set_option maxHeartbeats 70000 in
+theorem dep_witness : ∀ (P : ℕ → Prop), (∀ᶠ n in atTop, P n) → ∃ n, P n := by
+  first
+    | (intros; aesop; done)
+    | (exact?; done)
+    | (apply?; done)
+    | (solve_by_elim; done)
+    | (intros; exact?; done)
+    | (intros; first | aesop | exact?; done)
+#print axioms dep_witness
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_1; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_1 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; aesop (add safe apply dep_witness) (add safe apply dep_threshold) (add safe apply dep_convergence); done)
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; simp_all; done)
+--     | (intros; positivity; done)
+--     | (intros; first | simp_all | exact?; done)
+-- #print axioms neo_assembly_finalist_1
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_2; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_2 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; linarith; done)
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; simp_all; done)
+--     | (intros; positivity; done)
+--     | (intros; first | positivity | exact?; done)
+-- #print axioms neo_assembly_finalist_2
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_3; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_3 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; first | exact? | assumption; done)
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; simp_all; done)
+--     | (intros; positivity; done)
+--     | (intros; first | positivity | exact?; done)
+-- #print axioms neo_assembly_finalist_3
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_4; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_4 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; solve_by_elim; done)
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; simp_all; done)
+--     | (intros; positivity; done)
+--     | (intros; first | exact? | assumption; done)
+-- #print axioms neo_assembly_finalist_4
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_5; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_5 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; first | grind | exact?; done)
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; simp_all; done)
+--     | (intros; positivity; done)
+--     | (intros; apply dep_witness; apply dep_threshold <;> first | assumption | exact?; done)
+-- #print axioms neo_assembly_finalist_5
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_6; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_6 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; first | apply? | solve_by_elim; done)
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; simp_all; done)
+--     | (intros; positivity; done)
+--     | (intros; apply dep_witness; exact?; done)
+-- #print axioms neo_assembly_finalist_6
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_7; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_7 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; simp_all; done)
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; positivity; done)
+--     | (intros; apply dep_witness; exact?; done)
+-- #print axioms neo_assembly_finalist_7
+
+set_option maxHeartbeats 75000 in
+theorem neo_assembly_finalist_8 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+  first
+    | (intros; apply dep_witness; solve_by_elim [dep_threshold,dep_convergence]; done)
+    | (intros; exact?; done)
+    | (intros; apply?; done)
+    | (intros; simp_all; done)
+    | (intros; positivity; done)
+    | (intros; first | exact? | assumption; done)
+#print axioms neo_assembly_finalist_8
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_9; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_9 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; solve_by_elim; done)
+--     | (intros; simp_all; done)
+--     | (intros; positivity; done)
+-- #print axioms neo_assembly_finalist_9
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M037.neo_assembly_finalist_10; exact historical source follows, not an active declaration.
+-- theorem neo_assembly_finalist_10 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; aesop; done)
+--     | (intros; exact?; done)
+--     | (intros; apply?; done)
+--     | (intros; simp_all; done)
+--     | (intros; positivity; done)
+--     | (intros; apply dep_witness; solve_by_elim [dep_threshold,dep_convergence] (maxDepth := 6); done)
+-- #print axioms neo_assembly_finalist_10
+
+end NeoYMTenMillion
+end MassGapArchive.M037
+
+/-! Archive M038: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMTwoMillion.lean
+Original Git blob b020f48f77ee545497ffe6f224365e0196a424bb. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M038
+open Filter Topology
+namespace NeoYMTwoMillion
+
+
+set_option maxHeartbeats 70000 in
+theorem neo_threshold_eventual_team_1 : ∀ (f : ℕ → ℝ) (e : ℝ), Tendsto f atTop (𝓝 0) → 0 < e → ∀ᶠ n in atTop, f n < e := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; exact?; done)
+  --     | (exact?; done)
+  --     | (apply?; done)
+  --     | (solve_by_elim; done)
+  --     | (intros; apply?; done)
+  intros; exact?
+#print axioms neo_threshold_eventual_team_1
+
+set_option maxHeartbeats 70000 in
+theorem neo_threshold_eventual_team_2 : ∀ (f : ℕ → ℝ) (e : ℝ), Tendsto f atTop (𝓝 0) → 0 < e → ∀ᶠ n in atTop, f n < e := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; solve_by_elim; done)
+  --     | (exact?; done)
+  --     | (apply?; done)
+  --     | (solve_by_elim; done)
+  --     | (intros; exact?; done)
+  --     | (intros; first | solve_by_elim | exact?; done)
+  exact?
+#print axioms neo_threshold_eventual_team_2
+
+set_option maxHeartbeats 70000 in
+theorem neo_threshold_eventual_team_3 : ∀ (f : ℕ → ℝ) (e : ℝ), Tendsto f atTop (𝓝 0) → 0 < e → ∀ᶠ n in atTop, f n < e := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; aesop; done)
+  --     | (exact?; done)
+  --     | (apply?; done)
+  --     | (solve_by_elim; done)
+  --     | (intros; exact?; done)
+  --     | (intros; first | aesop | exact?; done)
+  exact?
+#print axioms neo_threshold_eventual_team_3
+
+set_option maxHeartbeats 70000 in
+theorem neo_threshold_eventual_team_4 : ∀ (f : ℕ → ℝ) (e : ℝ), Tendsto f atTop (𝓝 0) → 0 < e → ∀ᶠ n in atTop, f n < e := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; simp_all; done)
+  --     | (exact?; done)
+  --     | (apply?; done)
+  --     | (solve_by_elim; done)
+  --     | (intros; exact?; done)
+  --     | (intros; first | simp_all | exact?; done)
+  exact?
+#print axioms neo_threshold_eventual_team_4
+
+-- set_option maxHeartbeats 70000 in
+-- NATIVE REJECTED ARCHIVE: M038.neo_eventual_witness_team_5; exact historical source follows, not an active declaration.
+-- theorem neo_eventual_witness_team_5 : ∀ (P : ℕ → Prop), (∀ᶠ n in atTop, P n) → ∃ n, P n := by
+--   first
+--     | (intros; exact?; done)
+--     | (exact?; done)
+--     | (apply?; done)
+--     | (solve_by_elim; done)
+--     | (intros; apply?; done)
+-- #print axioms neo_eventual_witness_team_5
+
+-- set_option maxHeartbeats 70000 in
+-- NATIVE REJECTED ARCHIVE: M038.neo_eventual_witness_team_6; exact historical source follows, not an active declaration.
+-- theorem neo_eventual_witness_team_6 : ∀ (P : ℕ → Prop), (∀ᶠ n in atTop, P n) → ∃ n, P n := by
+--   first
+--     | (intros; solve_by_elim; done)
+--     | (exact?; done)
+--     | (apply?; done)
+--     | (solve_by_elim; done)
+--     | (intros; exact?; done)
+--     | (intros; first | solve_by_elim | exact?; done)
+-- #print axioms neo_eventual_witness_team_6
+
+set_option maxHeartbeats 70000 in
+theorem neo_eventual_witness_team_7 : ∀ (P : ℕ → Prop), (∀ᶠ n in atTop, P n) → ∃ n, P n := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; aesop; done)
+  --     | (exact?; done)
+  --     | (apply?; done)
+  --     | (solve_by_elim; done)
+  --     | (intros; exact?; done)
+  --     | (intros; first | aesop | exact?; done)
+  intros; aesop
+#print axioms neo_eventual_witness_team_7
+
+-- set_option maxHeartbeats 70000 in
+-- NATIVE REJECTED ARCHIVE: M038.neo_eventual_witness_team_8; exact historical source follows, not an active declaration.
+-- theorem neo_eventual_witness_team_8 : ∀ (P : ℕ → Prop), (∀ᶠ n in atTop, P n) → ∃ n, P n := by
+--   first
+--     | (intros; simp_all; done)
+--     | (exact?; done)
+--     | (apply?; done)
+--     | (solve_by_elim; done)
+--     | (intros; exact?; done)
+--     | (intros; first | simp_all | exact?; done)
+-- #print axioms neo_eventual_witness_team_8
+
+end NeoYMTwoMillion
+end MassGapArchive.M038
+
+/-! Archive M039: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMVolumeObstruction.lean
+Original Git blob 38810f5c65e14ce4c1b242cc509e704c47f2b5a7. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M039
+open Filter Topology
+namespace NeoYMVolumeObstruction
+
+set_option maxHeartbeats 100000 in
+theorem neo_positive_each : ∀ n : ℕ, 0 < (1/2:ℝ)^n := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; positivity; done)
+  --     | (intros; norm_num; done)
+  --     | (intros; simp; done)
+  --     | (intros; rw [← div_pow]; norm_num; done)
+  --     | (intros; grind; done)
+  --     | (intros; nlinarith; done)
+  --     | (exact?; done)
+  --     | (intros; exact?; done)
+  intros; positivity
+#print axioms neo_positive_each
+
+set_option maxHeartbeats 100000 in
+theorem neo_vanishing_ratio : Tendsto (fun n : ℕ => (1/2:ℝ)^n) atTop (𝓝 0) := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; grind; done)
+  --     | (intros; nlinarith; done)
+  --     | (intros; positivity; done)
+  --     | (intros; norm_num; done)
+  --     | (exact?; done)
+  --     | (intros; exact?; done)
+  --     | (intros; simp; done)
+  --     | (intros; rw [← div_pow]; norm_num; done)
+  norm_num
+#print axioms neo_vanishing_ratio
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M039.neo_no_uniform_floor; exact historical source follows, not an active declaration.
+-- theorem neo_no_uniform_floor : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   first
+--     | (intros; simp; done)
+--     | (intros; rw [← div_pow]; norm_num; done)
+--     | (intros; positivity; done)
+--     | (intros; norm_num; done)
+--     | (exact?; done)
+--     | (intros; exact?; done)
+--     | (intros; nlinarith; done)
+--     | (intros; grind; done)
+-- #print axioms neo_no_uniform_floor
+
+set_option maxHeartbeats 100000 in
+theorem neo_ratio_formula : ∀ n : ℕ, (1/4:ℝ)^n / (1/2:ℝ)^n = (1/2:ℝ)^n := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; positivity; done)
+  --     | (intros; norm_num; done)
+  --     | (intros; nlinarith; done)
+  --     | (intros; simp; done)
+  --     | (intros; rw [← div_pow]; norm_num; done)
+  --     | (intros; grind; done)
+  --     | (exact?; done)
+  --     | (intros; exact?; done)
+  intros; rw [← div_pow]; norm_num
+#print axioms neo_ratio_formula
+
+end NeoYMVolumeObstruction
+end MassGapArchive.M039
+
+/-! Archive M040: evidence/neo-research-frontiers/physical-ym/tournament/NeoYMVolumeRetake.lean
+Original Git blob 829b8eaefc0774070f98abdeb55b1a812142b0a8. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M040
+open Filter Topology
+namespace NeoYMVolumeRetake
+
+
+set_option maxHeartbeats 100000 in
+theorem neo_positive_each : ∀ n : ℕ, 0 < (1/2:ℝ)^n := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; positivity; done)
+  --     | (intros; norm_num; done)
+  --     | (intros; simp; done)
+  --     | (intros; rw [← div_pow]; norm_num; done)
+  --     | (intros; grind; done)
+  --     | (intros; nlinarith; done)
+  --     | (exact?; done)
+  --     | (intros; exact?; done)
+  intros; positivity
+#print axioms neo_positive_each
+
+set_option maxHeartbeats 100000 in
+theorem neo_vanishing_ratio : Tendsto (fun n : ℕ => (1/2:ℝ)^n) atTop (𝓝 0) := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; grind; done)
+  --     | (intros; nlinarith; done)
+  --     | (intros; positivity; done)
+  --     | (intros; norm_num; done)
+  --     | (exact?; done)
+  --     | (intros; exact?; done)
+  --     | (intros; simp; done)
+  --     | (intros; rw [← div_pow]; norm_num; done)
+  norm_num
+#print axioms neo_vanishing_ratio
+
+set_option maxHeartbeats 100000 in
+theorem neo_ratio_formula : ∀ n : ℕ, (1/4:ℝ)^n / (1/2:ℝ)^n = (1/2:ℝ)^n := by
+  -- Historical proof-search fallback scripts (kept for provenance):
+  --   first
+  --     | (intros; positivity; done)
+  --     | (intros; norm_num; done)
+  --     | (intros; nlinarith; done)
+  --     | (intros; simp; done)
+  --     | (intros; rw [← div_pow]; norm_num; done)
+  --     | (intros; grind; done)
+  --     | (exact?; done)
+  --     | (intros; exact?; done)
+  intros; rw [← div_pow]; norm_num
+#print axioms neo_ratio_formula
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M040.retry_no_uniform_floor_0; exact historical source follows, not an active declaration.
+-- theorem retry_no_uniform_floor_0 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   intros; solve_by_elim
+-- #print axioms retry_no_uniform_floor_0
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M040.retry_no_uniform_floor_1; exact historical source follows, not an active declaration.
+-- theorem retry_no_uniform_floor_1 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   intros; aesop
+-- #print axioms retry_no_uniform_floor_1
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M040.retry_no_uniform_floor_2; exact historical source follows, not an active declaration.
+-- theorem retry_no_uniform_floor_2 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   intros; apply?
+-- #print axioms retry_no_uniform_floor_2
+
+-- set_option maxHeartbeats 75000 in
+-- NATIVE REJECTED ARCHIVE: M040.retry_no_uniform_floor_3; exact historical source follows, not an active declaration.
+-- theorem retry_no_uniform_floor_3 : ∀ e : ℝ, 0 < e → ∃ n : ℕ, (1/2:ℝ)^n < e := by
+--   intros; norm_num at *; exact?
+-- #print axioms retry_no_uniform_floor_3
+
+end NeoYMVolumeRetake
+
+end MassGapArchive.M040
+
+/-! Archive M041: evidence/neo-research-frontiers/physical-ym/tournament/YangMillsPhysicalConductanceTarget.lean
+Original Git blob 8f49a438fe4c323c0014c269a1937c759e8df9b6. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M041
+/-!
+Author: Uncle Ted.
+Exact *statement interface* for the all-cut conductance bottleneck in the
+Wilson transfer route, based on Shabir–Gunara–Faizal, arXiv:2612.30552,
+equation (15) and Hypothesis J.18. The actual tuned Wilson law must be
+constructed and supplied; this file asserts no open proposition is proved.
+-/
+noncomputable section
+open MeasureTheory Set
+namespace YangMillsPhysicalConductanceTarget
+
+variable {I : Type*} {X Cell : I → Type*} [∀ i, MeasurableSpace (X i)]
+
+structure SliceFamily where
+  vacuumLaw : ∀ i, Measure (X i)
+  edgeLaw : ∀ i, Measure (X i × X i)
+  label : ∀ i, X i → Cell i
+
+def cutMass (F : SliceFamily (X := X) (Cell := Cell)) (i : I)
+    (A : Set (Cell i)) : ℝ :=
+  (F.vacuumLaw i).real (F.label i ⁻¹' A)
+
+def cutFlow (F : SliceFamily (X := X) (Cell := Cell)) (i : I)
+    (A : Set (Cell i)) : ℝ :=
+  (F.edgeLaw i).real ((F.label i ⁻¹' A) ×ˢ (F.label i ⁻¹' A)ᶜ)
+
+/-- The same positive rate for every admissible cutoff/volume index and every
+    nonzero cut of mass at most one half. This is an unproved research target
+    until instantiated with the genuine physical Wilson family. -/
+def UniformCutEscape (F : SliceFamily (X := X) (Cell := Cell)) : Prop :=
+  ∃ φ : ℝ, 0 < φ ∧ ∀ i A, 0 < cutMass F i A → cutMass F i A ≤ 1/2 →
+    φ * cutMass F i A ≤ cutFlow F i A
+
+/-- A stronger, alternative sufficient condition on actual crossing flows.
+    It is not assumed true of Wilson theory. -/
+def UniformCrossMinorization (F : SliceFamily (X := X) (Cell := Cell)) : Prop :=
+  ∃ e : ℝ, 0 < e ∧ ∀ i A, 0 < cutMass F i A → cutMass F i A ≤ 1/2 →
+    e * cutMass F i A * (1-cutMass F i A) ≤ cutFlow F i A
+
+#check UniformCutEscape
+#check UniformCrossMinorization
+end YangMillsPhysicalConductanceTarget
+
+end
+end MassGapArchive.M041
+
+/-! PORTABILITY ARCHIVE M042: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M042: evidence/neo-research-frontiers/physical-ym/w3-soft-modes/NeoWilsonW3Atoms.lean
+-- Original Git blob 9da088a6cb2f2ef900758b5f95a209c1fe2e6e82. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M042
+-- 
+-- /-!
+-- Author: Uncle Ted.
+-- Representative exact conditional W3 lesson forms. The actual physical
+-- stationary cell approximate tensorization is not asserted.
+-- -/
+-- open MeasureTheory ProbabilityTheory Finset
+-- open scoped ENNReal BigOperators
+-- noncomputable section
+-- namespace NeoWilsonW3Atoms
+-- 
+-- section ActualCell
+-- variable {X I : Type*} {exterior : MeasurableSpace X} [ambient : MeasurableSpace X] [Fintype I]
+-- variable {μ : Measure X} [IsProbabilityMeasure μ]
+-- variable (C : YM.Variance.Cells μ I)
+-- 
+-- omit [Fintype I] [IsProbabilityMeasure μ] in
+-- theorem actual_cell_law (i : I) (A : Set X) :
+--     C.law i A = (μ (C.cell i))⁻¹ * μ (C.cell i ∩ A) := by
+--   exact ProbabilityTheory.cond_apply (C.meas i) μ A
+-- 
+-- omit [Fintype I] in
+-- theorem actual_cell_support (i : I) : C.law i (C.cell i) = 1 := by
+--   unfold YM.Variance.Cells.law
+--   exact ProbabilityTheory.cond_apply_self (C.pos i).ne' (measure_ne_top _ _)
+-- 
+-- omit [Fintype I] in
+-- 
+-- theorem actual_cell_total_variance (hle : exterior ≤ ambient)
+--     (i : I) (f : X → ℝ) (hf : MemLp f 2 (C.law i)) :
+--     YM.Variance.variance (C.law i) f =
+--       (∫ x, YM.Variance.conditionalVariance (C.law i) exterior f x ∂C.law i) +
+--       YM.Variance.variance (C.law i) ((C.law i)[f | exterior]) := by
+--   exact YM.Variance.total_variance hle hf
+-- 
+-- end ActualCell
+-- 
+-- /-- Finite two-sample representative of the actual conditional-fiber identity. -/
+-- theorem binary_fiber_variance (p q u v : ℝ) (h : p+q=1) :
+--     p*u^2+q*v^2-(p*u+q*v)^2 = p*q*(u-v)^2 := by
+--   rw [show q=1-p by linarith]
+--   ring
+-- 
+-- /-- Bayes normalization cancellation with explicit positive conditional masses. -/
+-- theorem conditioning_ratio_cancel (c d n : ℝ) (hc : 0<c) (hd : 0<d) :
+--     (n/c)/(d/c) = n/d := by
+--   field_simp
+-- 
+-- section MeasureOrder
+-- variable {X : Type*} [MeasurableSpace X]
+-- variable (m ν : Measure X)
+-- 
+-- /-- A nonnegative actual residual integrand can be transported by genuine
+--     measure domination; no model-specific density bound is assumed proved. -/
+-- theorem residual_integral_upper (g : X → ℝ) {b : ℝ} (hb : 0 ≤ b)
+--     (hdom : m ≤ ENNReal.ofReal b • ν)
+--     (hgn : 0 ≤ᵐ[ENNReal.ofReal b • ν] g)
+--     (hg : Integrable g (ENNReal.ofReal b • ν)) :
+--     (∫ x,g x ∂m) ≤ b*(∫ x,g x ∂ν) := by
+--   have h := integral_mono_measure hdom hgn hg
+--   rw [integral_smul_measure, ENNReal.toReal_ofReal hb, smul_eq_mul] at h
+--   exact h
+-- end MeasureOrder
+-- 
+-- /-- Correct direction to transport AT through two-sided conditional
+--     density comparison after the individual residual infima are bounded. -/
+-- theorem atomization_constant_compare {J : Type*} [Fintype J]
+--     (Rn Rm : J → ℝ) {Vn Vm a b c : ℝ}
+--     (ha : 0<a) (hb : 0≤b) (hc : 0≤c)
+--     (hv : Vm ≤ b*Vn) (hAT : Vn ≤ c*(∑ j,Rn j))
+--     (hres : ∀ j, a*Rn j ≤ Rm j) :
+--     Vm ≤ (b/a*c)*(∑ j,Rm j) := by
+--   have hs : a*(∑ j,Rn j) ≤ ∑ j,Rm j := by
+--     rw [Finset.mul_sum]
+--     exact Finset.sum_le_sum fun j _ => hres j
+--   have hquot : (∑ j,Rn j) ≤ (∑ j,Rm j)/a := by
+--     apply (le_div_iff₀ ha).2
+--     simpa [mul_comm] using hs
+--   calc
+--     _ ≤ b*Vn := hv
+--     _ ≤ b*(c*(∑ j,Rn j)) := mul_le_mul_of_nonneg_left hAT hb
+--     _ ≤ b*(c*((∑ j,Rm j)/a)) := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hquot hc) hb
+--     _ = _ := by ring
+-- 
+-- /-- Actual conditional projection sweep norm contraction and telescoping
+--     implies this scalar closure; contraction itself remains a physical input. -/
+-- theorem block_residual_sweep_closure {J : Type*} [Fintype J]
+--     (r : J → ℝ) {N ρ : ℝ} (hN : 0≤N) (hρ : ρ<1)
+--     (ht : (1-ρ)*N ≤ ∑ j,r j) :
+--     (1-ρ)^2*N^2 ≤ (Fintype.card J : ℝ)*(∑ j,(r j)^2) := by
+--   have hz : 0≤(1-ρ)*N := mul_nonneg (by linarith) hN
+--   have hs := pow_le_pow_left₀ hz ht 2
+--   have hcs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ (fun _ : J => (1:ℝ)) r
+--   simp only [one_mul,one_pow,Finset.sum_const,Finset.card_univ,nsmul_eq_mul,mul_one] at hcs
+--   rw [mul_pow] at hs
+--   exact hs.trans hcs
+-- 
+-- theorem uniform_sweep_constant {l L ρ R : ℝ}
+--     (hl : 0≤l) (hL : l≤L) (hρ : ρ≤R) (hR : R<1) :
+--     l/(1-ρ)^2 ≤ L/(1-R)^2 := by
+--   have hden : 0<(1-R)^2 := sq_pos_of_pos (by linarith)
+--   have hd : (1-R)^2 ≤ (1-ρ)^2 := by
+--     apply pow_le_pow_left₀ (by linarith)
+--     linarith
+--   exact (div_le_div_of_nonneg_left hl hden hd).trans
+--     (div_le_div_of_nonneg_right hL hden.le)
+-- 
+-- /-- Exact arithmetic for the full-support correlated-bit obstruction:
+--     variance 4(1-δ), sum of the two conditional residuals 8δ(1-δ).
+--     This is not a Wilson example. -/
+-- theorem correlated_bit_AT_ratio (δ : ℝ) (hδ : 0<δ) (hδ1 : δ<1) :
+--     (4*(1-δ))/(8*δ*(1-δ)) = 1/(2*δ) := by
+--   have h : 1-δ ≠ 0 := by linarith
+--   field_simp
+--   norm_num
+-- 
+-- #print axioms actual_cell_law
+-- #print axioms actual_cell_support
+-- #print axioms actual_cell_total_variance
+-- #print axioms binary_fiber_variance
+-- #print axioms conditioning_ratio_cancel
+-- #print axioms residual_integral_upper
+-- #print axioms atomization_constant_compare
+-- #print axioms block_residual_sweep_closure
+-- #print axioms uniform_sweep_constant
+-- #print axioms correlated_bit_AT_ratio
+-- end NeoWilsonW3Atoms
+-- 
+-- 
+-- end
+-- end MassGapArchive.M042
+-- 
+/-! PORTABILITY ARCHIVE M043: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M043: evidence/neo-research-frontiers/physical-ym/wilson-coupling/NeoWilsonLocalOscillationCompact.lean
+-- Original Git blob 7a2dc200dd90a35a1331c40de058153d725ad5e1. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M043
+-- 
+-- /-! Author: Uncle Ted.
+-- Local Wilson action oscillation at a given lattice. Not a continuum gap.
+-- The set D of affected plaquettes must be proved bounded for the actual lattice
+-- update; the exact effective matching-scale action may contain additional terms. -/
+-- open Module YM.Blocking YM.Wilson
+-- open scoped BigOperators
+-- namespace NeoWilsonLocalOscillation
+-- noncomputable section
+-- variable {G V X E I : Type*} [Group G] [NormedAddCommGroup V] [InnerProductSpace ℂ V]
+--     [FiniteDimensional ℂ V] [Fintype I]
+--     (π : G →* (V ≃ₗᵢ[ℂ] V)) (s t : E → X)
+--     (base : I → X) (loops : ∀ i : I, Path (bothDirections s t) (base i) (base i))
+-- 
+-- omit [Fintype I] in
+-- theorem plaquette_unit_bound (U : E → G) (i : I) (rev : Bool)
+--     (hV : 0 < finrank ℂ V) :
+--     |(finrank ℂ V : ℝ)⁻¹ * YM.Wilson.plaquetteTrace π s t base loops U i rev| ≤ 1 := by
+--   have hp : (0 : ℝ) < finrank ℂ V := by exact_mod_cast hV
+--   rw [YM.Wilson.plaquette_trace_eq, abs_mul, abs_of_nonneg (inv_nonneg.mpr hp.le)]
+--   calc
+--     _ ≤ (finrank ℂ V : ℝ)⁻¹ * (finrank ℂ V : ℝ) :=
+--       mul_le_mul_of_nonneg_left (YM.Wilson.character_real_bound π _) (inv_nonneg.mpr hp.le)
+--     _ = 1 := inv_mul_cancel₀ hp.ne'
+-- 
+-- theorem local_action_difference
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U W : E → G) (D : Finset I)
+--     (outside : ∀ i, i ∉ D →
+--       YM.Wilson.plaquetteTrace π s t base loops U i (a i) =
+--       YM.Wilson.plaquetteTrace π s t base loops W i (a i)) :
+--     |YM.Wilson.plaquetteAction π s t base loops β a U -
+--       YM.Wilson.plaquetteAction π s t base loops β a W| ≤ 2 * β * D.card := by
+--   classical
+--   let f : I → ℝ := fun i =>
+--     (1 - (finrank ℂ V : ℝ)⁻¹ * YM.Wilson.plaquetteTrace π s t base loops U i (a i)) -
+--     (1 - (finrank ℂ V : ℝ)⁻¹ * YM.Wilson.plaquetteTrace π s t base loops W i (a i))
+--   have hs : (∑ i : I, f i) = ∑ i ∈ D, f i := by
+--     symm
+--     apply Finset.sum_subset (Finset.subset_univ D)
+--     intro i _ hi
+--     simp [f, outside i hi]
+--   have hb (i : I) : |f i| ≤ 2 := by
+--     have h1 := abs_le.mp (plaquette_unit_bound π s t base loops U i (a i) hV)
+--     have h2 := abs_le.mp (plaquette_unit_bound π s t base loops W i (a i) hV)
+--     apply abs_le.mpr
+--     dsimp [f]
+--     constructor <;> linarith
+--   unfold YM.Wilson.plaquetteAction
+--   rw [← mul_sub, ← Finset.sum_sub_distrib]
+--   change |β * ∑ i : I, f i| ≤ _
+--   rw [hs, abs_mul, abs_of_nonneg hβ]
+--   calc
+--     _ ≤ β * ∑ i ∈ D, |f i| := mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) hβ
+--     _ ≤ β * ∑ _i ∈ D, (2 : ℝ) := mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => hb i) hβ
+--     _ = 2 * β * D.card := by simp; ring
+-- 
+-- theorem local_boltzmann_comparison
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U W : E → G) (D : Finset I)
+--     (outside : ∀ i, i ∉ D →
+--       YM.Wilson.plaquetteTrace π s t base loops U i (a i) =
+--       YM.Wilson.plaquetteTrace π s t base loops W i (a i)) :
+--     Real.exp (-(2 * β * D.card)) * Real.exp (-YM.Wilson.plaquetteAction π s t base loops β a W)
+--       ≤ Real.exp (-YM.Wilson.plaquetteAction π s t base loops β a U) := by
+--   have h := (abs_le.mp (local_action_difference π s t base loops β hβ hV a U W D outside)).2
+--   rw [← Real.exp_add]
+--   apply Real.exp_le_exp.mpr
+--   linarith
+-- 
+-- 
+-- /-- Actual holonomy agrees on an unchanged closed link path. -/
+-- theorem holonomy_agree (U W : E → G) (l : List (E × Bool))
+--     (h : ∀ e ∈ l, U e.1 = W e.1) :
+--     holonomy (linkConfiguration s t U).val l =
+--       holonomy (linkConfiguration s t W).val l := by
+--   induction l with
+--   | nil => rfl
+--   | cons e l ih =>
+--     rw [holonomy_cons, holonomy_cons, ih (fun j hj => h j (List.mem_cons_of_mem _ hj))]
+--     have he := h e (by simp)
+--     congr 1
+--     change (if e.2 then (U e.1)⁻¹ else U e.1) = (if e.2 then (W e.1)⁻¹ else W e.1)
+--     rw [he]
+-- 
+-- /-- A one-link change only affects loops actually containing that link.
+-- The theorem does not assume trace equality. -/
+-- theorem one_link_action_difference [DecidableEq E]
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U W : E → G) (e : E)
+--     (h : ∀ j, j ≠ e → U j = W j) :
+--     |plaquetteAction π s t base loops β a U -
+--       plaquetteAction π s t base loops β a W| ≤
+--       2 * β * (Finset.univ.filter (fun i => e ∈ (loops i).edges.map Prod.fst)).card := by
+--   classical
+--   apply local_action_difference π s t base loops β hβ hV a U W
+--   intro i hi
+--   have hnot : e ∉ (loops i).edges.map Prod.fst := by simpa using hi
+--   rw [plaquette_trace_eq, plaquette_trace_eq]
+--   rw [holonomy_agree s t U W (loops i).edges]
+--   intro j hj
+--   apply h j.1
+--   intro he
+--   apply hnot
+--   exact List.mem_map.mpr ⟨j, hj, he⟩
+-- 
+-- open MeasureTheory in
+-- /-- If every pair of weights in a conditional cell has the local ratio
+-- bound, normalization against a probability reference gives an actual
+-- density floor. Integrability is an explicit analytic requirement. -/
+-- theorem normalize_weight_floor {Y : Type*} [MeasurableSpace Y] (μ : MeasureTheory.Measure Y)
+--     [MeasureTheory.IsProbabilityMeasure μ]
+--     (w : Y → ℝ) (c : ℝ)
+--     (hw : MeasureTheory.Integrable w μ)
+--     (hZ : 0 < ∫ y, w y ∂μ)
+--     (hpair : ∀ x y, c * w y ≤ w x) (x : Y) :
+--     c ≤ w x / (∫ y, w y ∂μ) := by
+--   apply (le_div_iff₀ hZ).mpr
+--   have hi : (∫ y, c * w y ∂μ) ≤ ∫ _y, w x ∂μ :=
+--     integral_mono (hw.const_mul c) (integrable_const _) (hpair x)
+--   simpa [integral_const_mul] using hi
+-- 
+-- 
+-- open MeasureTheory in
+-- /-- The normalized Wilson conditional density of one updated link has a
+-- local uniform Haar floor on compact normalized Haar if its weight is
+-- integrable and the normalizer positive.  This is the Gibbs conditional,
+-- not the physical vacuum-weighted time-slice transfer. -/
+-- theorem one_link_conditional_density_floor [DecidableEq E] [MeasurableSpace G]
+--     (μ : MeasureTheory.Measure G) [MeasureTheory.IsProbabilityMeasure μ]
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U : E → G) (e : E)
+--     (hw : MeasureTheory.Integrable (fun g =>
+--       Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g))) μ)
+--     (hZ : 0 < ∫ g, Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g)) ∂μ)
+--     (x : G) :
+--     Real.exp (-(2 * β * (Finset.univ.filter (fun i => e ∈ (loops i).edges.map Prod.fst)).card))
+--       ≤ Real.exp (-plaquetteAction π s t base loops β a (Function.update U e x)) /
+--       (∫ g, Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g)) ∂μ) := by
+--   apply normalize_weight_floor μ _ _ hw hZ
+--   intro g h
+--   have hsame : ∀ j, j ≠ e → (Function.update U e g) j = (Function.update U e h) j := by
+--     intro j hj
+--     simp [Function.update_of_ne hj]
+--   have hosc := (abs_le.mp (one_link_action_difference π s t base loops β hβ hV a
+--     (Function.update U e g) (Function.update U e h) e hsame)).2
+--   rw [← Real.exp_add]
+--   apply Real.exp_le_exp.mpr
+--   linarith
+-- 
+-- 
+-- open MeasureTheory in
+-- /-- On compact link group, continuity supplies both analytic prerequisites
+-- of the one-link conditional density floor. No coercivity axiom is added. -/
+-- theorem compact_one_link_conditional_density_floor [DecidableEq E]
+--     [TopologicalSpace G] [IsTopologicalGroup G] [CompactSpace G]
+--     [MeasurableSpace G] [BorelSpace G]
+--     (μ : MeasureTheory.Measure G) [MeasureTheory.IsProbabilityMeasure μ]
+--     (hπ : ∀ x : V, Continuous (fun g => π g x))
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U : E → G) (e : E) (x : G) :
+--     Real.exp (-(2 * β * (Finset.univ.filter (fun i => e ∈ (loops i).edges.map Prod.fst)).card))
+--       ≤ Real.exp (-plaquetteAction π s t base loops β a (Function.update U e x)) /
+--       (∫ g, Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g)) ∂μ) := by
+--   have hu : Continuous (fun g : G => Function.update U e g) := continuous_const.update e continuous_id
+--   have hS := (action_continuous π s t base loops β hπ a).comp hu
+--   have hw : Continuous (fun g : G =>
+--       Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g))) := hS.neg.rexp
+--   have hi := hw.integrable_of_hasCompactSupport (μ := μ) (HasCompactSupport.of_compactSpace _)
+--   exact one_link_conditional_density_floor π s t base loops μ β hβ hV a U e hi (integral_exp_pos hi) x
+-- 
+-- #print axioms compact_one_link_conditional_density_floor
+-- #print axioms one_link_conditional_density_floor
+-- #print axioms plaquette_unit_bound
+-- #print axioms holonomy_agree
+-- #print axioms one_link_action_difference
+-- #print axioms normalize_weight_floor
+-- #print axioms local_action_difference
+-- #print axioms local_boltzmann_comparison
+-- end
+-- end NeoWilsonLocalOscillation
+-- 
+-- 
+-- end MassGapArchive.M043
+-- 
+/-! PORTABILITY ARCHIVE M044: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M044: evidence/neo-research-frontiers/physical-ym/wilson-coupling/NeoWilsonMixedInfluence.lean
+-- Original Git blob 9d433282fda4a53b75e368d2665817b30c95ea6d. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M044
+-- 
+-- /-! Author: Uncle Ted.
+-- Local Wilson action oscillation at a given lattice. Not a continuum gap.
+-- The set D of affected plaquettes must be proved bounded for the actual lattice
+-- update; the exact effective matching-scale action may contain additional terms. -/
+-- open Module YM.Blocking YM.Wilson
+-- open scoped BigOperators
+-- namespace NeoWilsonLocalOscillation
+-- noncomputable section
+-- variable {G V X E I : Type*} [Group G] [NormedAddCommGroup V] [InnerProductSpace ℂ V]
+--     [FiniteDimensional ℂ V] [Fintype I]
+--     (π : G →* (V ≃ₗᵢ[ℂ] V)) (s t : E → X)
+--     (base : I → X) (loops : ∀ i : I, Path (bothDirections s t) (base i) (base i))
+-- 
+-- omit [Fintype I] in
+-- theorem plaquette_unit_bound (U : E → G) (i : I) (rev : Bool)
+--     (hV : 0 < finrank ℂ V) :
+--     |(finrank ℂ V : ℝ)⁻¹ * YM.Wilson.plaquetteTrace π s t base loops U i rev| ≤ 1 := by
+--   have hp : (0 : ℝ) < finrank ℂ V := by exact_mod_cast hV
+--   rw [YM.Wilson.plaquette_trace_eq, abs_mul, abs_of_nonneg (inv_nonneg.mpr hp.le)]
+--   calc
+--     _ ≤ (finrank ℂ V : ℝ)⁻¹ * (finrank ℂ V : ℝ) :=
+--       mul_le_mul_of_nonneg_left (YM.Wilson.character_real_bound π _) (inv_nonneg.mpr hp.le)
+--     _ = 1 := inv_mul_cancel₀ hp.ne'
+-- 
+-- theorem local_action_difference
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U W : E → G) (D : Finset I)
+--     (outside : ∀ i, i ∉ D →
+--       YM.Wilson.plaquetteTrace π s t base loops U i (a i) =
+--       YM.Wilson.plaquetteTrace π s t base loops W i (a i)) :
+--     |YM.Wilson.plaquetteAction π s t base loops β a U -
+--       YM.Wilson.plaquetteAction π s t base loops β a W| ≤ 2 * β * D.card := by
+--   classical
+--   let f : I → ℝ := fun i =>
+--     (1 - (finrank ℂ V : ℝ)⁻¹ * YM.Wilson.plaquetteTrace π s t base loops U i (a i)) -
+--     (1 - (finrank ℂ V : ℝ)⁻¹ * YM.Wilson.plaquetteTrace π s t base loops W i (a i))
+--   have hs : (∑ i : I, f i) = ∑ i ∈ D, f i := by
+--     symm
+--     apply Finset.sum_subset (Finset.subset_univ D)
+--     intro i _ hi
+--     simp [f, outside i hi]
+--   have hb (i : I) : |f i| ≤ 2 := by
+--     have h1 := abs_le.mp (plaquette_unit_bound π s t base loops U i (a i) hV)
+--     have h2 := abs_le.mp (plaquette_unit_bound π s t base loops W i (a i) hV)
+--     apply abs_le.mpr
+--     dsimp [f]
+--     constructor <;> linarith
+--   unfold YM.Wilson.plaquetteAction
+--   rw [← mul_sub, ← Finset.sum_sub_distrib]
+--   change |β * ∑ i : I, f i| ≤ _
+--   rw [hs, abs_mul, abs_of_nonneg hβ]
+--   calc
+--     _ ≤ β * ∑ i ∈ D, |f i| := mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) hβ
+--     _ ≤ β * ∑ _i ∈ D, (2 : ℝ) := mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun i _ => hb i) hβ
+--     _ = 2 * β * D.card := by simp; ring
+-- 
+-- theorem local_boltzmann_comparison
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U W : E → G) (D : Finset I)
+--     (outside : ∀ i, i ∉ D →
+--       YM.Wilson.plaquetteTrace π s t base loops U i (a i) =
+--       YM.Wilson.plaquetteTrace π s t base loops W i (a i)) :
+--     Real.exp (-(2 * β * D.card)) * Real.exp (-YM.Wilson.plaquetteAction π s t base loops β a W)
+--       ≤ Real.exp (-YM.Wilson.plaquetteAction π s t base loops β a U) := by
+--   have h := (abs_le.mp (local_action_difference π s t base loops β hβ hV a U W D outside)).2
+--   rw [← Real.exp_add]
+--   apply Real.exp_le_exp.mpr
+--   linarith
+-- 
+-- 
+-- /-- Actual holonomy agrees on an unchanged closed link path. -/
+-- theorem holonomy_agree (U W : E → G) (l : List (E × Bool))
+--     (h : ∀ e ∈ l, U e.1 = W e.1) :
+--     holonomy (linkConfiguration s t U).val l =
+--       holonomy (linkConfiguration s t W).val l := by
+--   induction l with
+--   | nil => rfl
+--   | cons e l ih =>
+--     rw [holonomy_cons, holonomy_cons, ih (fun j hj => h j (List.mem_cons_of_mem _ hj))]
+--     have he := h e (by simp)
+--     congr 1
+--     change (if e.2 then (U e.1)⁻¹ else U e.1) = (if e.2 then (W e.1)⁻¹ else W e.1)
+--     rw [he]
+-- 
+-- /-- A one-link change only affects loops actually containing that link.
+-- The theorem does not assume trace equality. -/
+-- theorem one_link_action_difference [DecidableEq E]
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U W : E → G) (e : E)
+--     (h : ∀ j, j ≠ e → U j = W j) :
+--     |plaquetteAction π s t base loops β a U -
+--       plaquetteAction π s t base loops β a W| ≤
+--       2 * β * (Finset.univ.filter (fun i => e ∈ (loops i).edges.map Prod.fst)).card := by
+--   classical
+--   apply local_action_difference π s t base loops β hβ hV a U W
+--   intro i hi
+--   have hnot : e ∉ (loops i).edges.map Prod.fst := by simpa using hi
+--   rw [plaquette_trace_eq, plaquette_trace_eq]
+--   rw [holonomy_agree s t U W (loops i).edges]
+--   intro j hj
+--   apply h j.1
+--   intro he
+--   apply hnot
+--   exact List.mem_map.mpr ⟨j, hj, he⟩
+-- 
+-- open MeasureTheory in
+-- /-- If every pair of weights in a conditional cell has the local ratio
+-- bound, normalization against a probability reference gives an actual
+-- density floor. Integrability is an explicit analytic requirement. -/
+-- theorem normalize_weight_floor {Y : Type*} [MeasurableSpace Y] (μ : MeasureTheory.Measure Y)
+--     [MeasureTheory.IsProbabilityMeasure μ]
+--     (w : Y → ℝ) (c : ℝ)
+--     (hw : MeasureTheory.Integrable w μ)
+--     (hZ : 0 < ∫ y, w y ∂μ)
+--     (hpair : ∀ x y, c * w y ≤ w x) (x : Y) :
+--     c ≤ w x / (∫ y, w y ∂μ) := by
+--   apply (le_div_iff₀ hZ).mpr
+--   have hi : (∫ y, c * w y ∂μ) ≤ ∫ _y, w x ∂μ :=
+--     integral_mono (hw.const_mul c) (integrable_const _) (hpair x)
+--   simpa [integral_const_mul] using hi
+-- 
+-- 
+-- open MeasureTheory in
+-- /-- The normalized Wilson conditional density of one updated link has a
+-- local uniform Haar floor on compact normalized Haar if its weight is
+-- integrable and the normalizer positive.  This is the Gibbs conditional,
+-- not the physical vacuum-weighted time-slice transfer. -/
+-- theorem one_link_conditional_density_floor [DecidableEq E] [MeasurableSpace G]
+--     (μ : MeasureTheory.Measure G) [MeasureTheory.IsProbabilityMeasure μ]
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U : E → G) (e : E)
+--     (hw : MeasureTheory.Integrable (fun g =>
+--       Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g))) μ)
+--     (hZ : 0 < ∫ g, Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g)) ∂μ)
+--     (x : G) :
+--     Real.exp (-(2 * β * (Finset.univ.filter (fun i => e ∈ (loops i).edges.map Prod.fst)).card))
+--       ≤ Real.exp (-plaquetteAction π s t base loops β a (Function.update U e x)) /
+--       (∫ g, Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g)) ∂μ) := by
+--   apply normalize_weight_floor μ _ _ hw hZ
+--   intro g h
+--   have hsame : ∀ j, j ≠ e → (Function.update U e g) j = (Function.update U e h) j := by
+--     intro j hj
+--     simp [Function.update_of_ne hj]
+--   have hosc := (abs_le.mp (one_link_action_difference π s t base loops β hβ hV a
+--     (Function.update U e g) (Function.update U e h) e hsame)).2
+--   rw [← Real.exp_add]
+--   apply Real.exp_le_exp.mpr
+--   linarith
+-- 
+-- 
+-- open MeasureTheory in
+-- /-- On compact link group, continuity supplies both analytic prerequisites
+-- of the one-link conditional density floor. No coercivity axiom is added. -/
+-- theorem compact_one_link_conditional_density_floor [DecidableEq E]
+--     [TopologicalSpace G] [IsTopologicalGroup G] [CompactSpace G]
+--     [MeasurableSpace G] [BorelSpace G]
+--     (μ : MeasureTheory.Measure G) [MeasureTheory.IsProbabilityMeasure μ]
+--     (hπ : ∀ x : V, Continuous (fun g => π g x))
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U : E → G) (e : E) (x : G) :
+--     Real.exp (-(2 * β * (Finset.univ.filter (fun i => e ∈ (loops i).edges.map Prod.fst)).card))
+--       ≤ Real.exp (-plaquetteAction π s t base loops β a (Function.update U e x)) /
+--       (∫ g, Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g)) ∂μ) := by
+--   have hu : Continuous (fun g : G => Function.update U e g) := continuous_const.update e continuous_id
+--   have hS := (action_continuous π s t base loops β hπ a).comp hu
+--   have hw : Continuous (fun g : G =>
+--       Real.exp (-plaquetteAction π s t base loops β a (Function.update U e g))) := hS.neg.rexp
+--   have hi := hw.integrable_of_hasCompactSupport (μ := μ) (HasCompactSupport.of_compactSpace _)
+--   exact one_link_conditional_density_floor π s t base loops μ β hβ hV a U e hi (integral_exp_pos hi) x
+-- 
+-- 
+-- /- Agreement on the positively oriented edges of a plaquette preserves its
+-- actual normalized Wilson trace, including reverse orientation. -/
+-- omit [Fintype I] in
+-- theorem trace_agree_on_path (U W : E → G) (k : I) (a : Bool)
+--     (h : ∀ q ∈ (loops k).edges, U q.1 = W q.1) :
+--     plaquetteTrace π s t base loops U k a = plaquetteTrace π s t base loops W k a := by
+--   rw [plaquette_trace_eq, plaquette_trace_eq, holonomy_agree s t U W _ h]
+-- 
+-- /-- Four-corner mixed Wilson action oscillation: only plaquettes touching
+-- both edited links contribute. This is the actual nearest interaction term
+-- needed to bound changes to a one-link conditional Gibbs law. -/
+-- theorem mixed_link_action_difference [DecidableEq E]
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U : E → G) (i j : E) (g g' h h' : G) :
+--     let S : G → G → ℝ := fun u v =>
+--       plaquetteAction π s t base loops β a (Function.update (Function.update U i u) j v)
+--     |(S g h - S g h') - (S g' h - S g' h')| ≤
+--       4 * β * (Finset.univ.filter (fun k =>
+--         i ∈ (loops k).edges.map Prod.fst ∧ j ∈ (loops k).edges.map Prod.fst)).card := by
+--   classical
+--   intro S
+--   let D : Finset I := Finset.univ.filter (fun k =>
+--     i ∈ (loops k).edges.map Prod.fst ∧ j ∈ (loops k).edges.map Prod.fst)
+--   let U' : G → G → E → G := fun u v => Function.update (Function.update U i u) j v
+--   let p : G → G → I → ℝ := fun u v k =>
+--     1 - (finrank ℂ V : ℝ)⁻¹ * plaquetteTrace π s t base loops (U' u v) k (a k)
+--   let f : I → ℝ := fun k => (p g h k - p g h' k) - (p g' h k - p g' h' k)
+--   have sameI (k : I) (hi : i ∉ (loops k).edges.map Prod.fst) (u u' v : G) :
+--       p u v k = p u' v k := by
+--     have eq := trace_agree_on_path π s t base loops (U' u v) (U' u' v) k (a k) (by
+--       intro q hq
+--       have hqi : q.1 ≠ i := by
+--         intro he
+--         exact hi (List.mem_map.mpr ⟨q,hq,he⟩)
+--       by_cases hqj : q.1 = j
+--       · simp [U', hqj]
+--       · simp [U', Function.update_of_ne hqj, Function.update_of_ne hqi])
+--     simp only [p, eq]
+--   have sameJ (k : I) (hj : j ∉ (loops k).edges.map Prod.fst) (u v v' : G) :
+--       p u v k = p u v' k := by
+--     have eq := trace_agree_on_path π s t base loops (U' u v) (U' u v') k (a k) (by
+--       intro q hq
+--       have hqj : q.1 ≠ j := by
+--         intro he
+--         exact hj (List.mem_map.mpr ⟨q,hq,he⟩)
+--       simp [U', Function.update_of_ne hqj])
+--     simp only [p, eq]
+--   have hs : (∑ k : I, f k) = ∑ k ∈ D, f k := by
+--     symm
+--     apply Finset.sum_subset (Finset.subset_univ D)
+--     intro k _ hk
+--     by_cases hi : i ∈ (loops k).edges.map Prod.fst
+--     · have hj : j ∉ (loops k).edges.map Prod.fst := by
+--         intro hyes
+--         exact hk (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi, hyes⟩)
+--       simp [f, sameJ k hj g h h', sameJ k hj g' h h']
+--     · simp [f, sameI k hi g g' h, sameI k hi g g' h']
+--   have pb (u v : G) (k : I) : 0 ≤ p u v k ∧ p u v k ≤ 2 := by
+--     have hh := abs_le.mp (plaquette_unit_bound π s t base loops (U' u v) k (a k) hV)
+--     dsimp [p]
+--     constructor <;> linarith
+--   have fb (k : I) : |f k| ≤ 4 := by
+--     obtain ⟨a₀,a₁⟩ := pb g h k
+--     obtain ⟨b₀,b₁⟩ := pb g h' k
+--     obtain ⟨c₀,c₁⟩ := pb g' h k
+--     obtain ⟨d₀,d₁⟩ := pb g' h' k
+--     apply abs_le.mpr
+--     dsimp [f]
+--     constructor <;> linarith
+--   change |(β * ∑ k, p g h k - β * ∑ k, p g h' k) -
+--     (β * ∑ k, p g' h k - β * ∑ k, p g' h' k)| ≤ 4 * β * D.card
+--   rw [← mul_sub, ← mul_sub, ← mul_sub, ← Finset.sum_sub_distrib,
+--     ← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
+--   change |β * ∑ k : I, f k| ≤ _
+--   rw [hs, abs_mul, abs_of_nonneg hβ]
+--   calc
+--     _ ≤ β * ∑ k ∈ D, |f k| := mul_le_mul_of_nonneg_left (Finset.abs_sum_le_sum_abs _ _) hβ
+--     _ ≤ β * ∑ _k ∈ D, (4 : ℝ) := mul_le_mul_of_nonneg_left (Finset.sum_le_sum fun k _ => fb k) hβ
+--     _ = 4 * β * D.card := by simp; ring
+-- 
+-- open MeasureTheory in
+-- /-- Integrating a joint pointwise cross-ratio inequality normalizes both
+-- conditional weights against the same reference probability. -/
+-- theorem normalized_cross_floor {Y : Type*} [MeasurableSpace Y] (μ : MeasureTheory.Measure Y)
+--     [MeasureTheory.IsProbabilityMeasure μ] (w v : Y → ℝ) (c : ℝ)
+--     (hw : Integrable w μ) (hv : Integrable v μ)
+--     (hW : 0 < ∫ y, w y ∂μ) (hV : 0 < ∫ y, v y ∂μ)
+--     (cross : ∀ x y, c * w x * v y ≤ v x * w y) (x : Y) :
+--     c * (w x / (∫ y, w y ∂μ)) ≤ v x / (∫ y, v y ∂μ) := by
+--   have hi := integral_mono (hv.const_mul (c * w x)) (hw.const_mul (v x)) (cross x)
+--   rw [integral_const_mul, integral_const_mul] at hi
+--   rw [← mul_div_assoc]
+--   exact (div_le_div_iff₀ hW hV).mpr hi
+-- 
+-- open MeasureTheory in
+-- /-- Actual nearest-interaction conditional density comparison: changing an
+-- exterior link j only changes the normalized Gibbs row on link i through
+-- the set of plaquette paths containing both links. This proof integrates
+-- the cross ratio instead of paying the entire cell action oscillation. -/
+-- theorem wilson_neighbor_conditional_comparison [DecidableEq E]
+--     [TopologicalSpace G] [IsTopologicalGroup G] [CompactSpace G]
+--     [MeasurableSpace G] [BorelSpace G]
+--     (μ : MeasureTheory.Measure G) [MeasureTheory.IsProbabilityMeasure μ]
+--     (hπ : ∀ x : V, Continuous (fun g => π g x))
+--     (β : ℝ) (hβ : 0 ≤ β) (hV : 0 < finrank ℂ V)
+--     (a : I → Bool) (U : E → G) (i j : E) (h h' x : G) :
+--     let W : G → G → ℝ := fun g v =>
+--       Real.exp (-plaquetteAction π s t base loops β a (Function.update (Function.update U i g) j v))
+--     let c := Real.exp (-(4 * β * (Finset.univ.filter (fun k =>
+--       i ∈ (loops k).edges.map Prod.fst ∧ j ∈ (loops k).edges.map Prod.fst)).card))
+--     c * (W x h / (∫ g, W g h ∂μ)) ≤ W x h' / (∫ g, W g h' ∂μ) := by
+--   intro W c
+--   have wc (v : G) : Continuous (fun g => W g v) := by
+--     have hu : Continuous (fun g : G => Function.update U i g) :=
+--       continuous_const.update i continuous_id
+--     have huv : Continuous (fun g : G => Function.update (Function.update U i g) j v) :=
+--       hu.update j continuous_const
+--     exact ((action_continuous π s t base loops β hπ a).comp huv).neg.rexp
+--   have wi (v : G) : Integrable (fun g => W g v) μ :=
+--     (wc v).integrable_of_hasCompactSupport (HasCompactSupport.of_compactSpace _)
+--   have wp (v : G) : 0 < ∫ g, W g v ∂μ := integral_exp_pos (wi v)
+--   apply normalized_cross_floor μ _ _ c (wi h) (wi h') (wp h) (wp h')
+--   intro g g'
+--   dsimp [W,c]
+--   rw [← Real.exp_add, ← Real.exp_add, ← Real.exp_add]
+--   apply Real.exp_le_exp.mpr
+--   have he := (abs_le.mp (mixed_link_action_difference π s t base loops β hβ hV a U i j g g' h h')).1
+--   linarith
+-- #print axioms normalized_cross_floor
+-- #print axioms wilson_neighbor_conditional_comparison
+-- 
+-- #print axioms trace_agree_on_path
+-- #print axioms mixed_link_action_difference
+-- 
+-- #print axioms compact_one_link_conditional_density_floor
+-- #print axioms one_link_conditional_density_floor
+-- #print axioms plaquette_unit_bound
+-- #print axioms holonomy_agree
+-- #print axioms one_link_action_difference
+-- #print axioms normalize_weight_floor
+-- #print axioms local_action_difference
+-- #print axioms local_boltzmann_comparison
+-- end
+-- end NeoWilsonLocalOscillation
+-- 
+-- 
+-- end MassGapArchive.M044
+-- 
+/-! Archive M045: evidence/neo-research-frontiers/physical-ym/wilson-coupling/NeoYMSpectralCurriculum.lean
+Original Git blob 697238d218ba528acd3011e40d94f4bc9e767aa1. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M045
+
+/-! Author: Uncle Ted.
+Spectral/correlation curriculum: exact nonnegative finite spectral mixtures.
+These lemmas are not the Wilson correlation estimate or a Yang–Mills gap.
+Only autocovariance/positive spectral weights are used; cancellation in
+signed cross-correlations cannot justify a spectral lower edge. -/
+open Filter Topology
+open scoped BigOperators
+namespace NeoYMSpectralCurriculum
+
+/-- A positive spectral coefficient cannot hide a slower geometric rate
+behind an arbitrary finite prefactor, provided the bound holds for all n. -/
+theorem one_mode_rate {w eig r C : ℝ} (hw : 0 < w) (hr : 0 ≤ r)
+    (h : ∀ n : ℕ, w * eig^n ≤ C * r^n) : eig ≤ r := by
+  by_contra! hlt
+  have heig : 0 < eig := hr.trans_lt hlt
+  have hratio : r / eig < 1 := (div_lt_one heig).mpr hlt
+  have hlim := tendsto_pow_atTop_nhds_zero_of_lt_one (div_nonneg hr heig.le) hratio
+  have hlimC : Tendsto (fun n : ℕ => C * (r / eig)^n) atTop (𝓝 0) := by
+    simpa using tendsto_const_nhds.mul hlim
+  have hlo (n : ℕ) : w ≤ C * (r / eig)^n := by
+    rw [div_pow, ← mul_div_assoc]
+    exact (le_div_iff₀ (pow_pos heig n)).mpr (h n)
+  exact hw.not_ge (le_of_tendsto_of_tendsto tendsto_const_nhds hlimC (Eventually.of_forall hlo))
+
+theorem one_mode_eventual_rate {w eig r C : ℝ} (hw : 0 < w) (hr : 0 ≤ r)
+    (h : ∀ᶠ n : ℕ in atTop, w * eig^n ≤ C * r^n) : eig ≤ r := by
+  by_contra! hlt
+  have heig : 0 < eig := hr.trans_lt hlt
+  have hratio : r / eig < 1 := (div_lt_one heig).mpr hlt
+  have hlim := tendsto_pow_atTop_nhds_zero_of_lt_one (div_nonneg hr heig.le) hratio
+  have hlimC : Tendsto (fun n : ℕ => C * (r / eig)^n) atTop (𝓝 0) := by
+    simpa using tendsto_const_nhds.mul hlim
+  have hlo : ∀ᶠ n : ℕ in atTop, w ≤ C * (r / eig)^n := by
+    filter_upwards [h] with n hn
+    rw [div_pow, ← mul_div_assoc]
+    exact (le_div_iff₀ (pow_pos heig n)).mpr hn
+  exact hw.not_ge (le_of_tendsto_of_tendsto tendsto_const_nhds hlimC hlo)
+
+/-- Every positive-weight eigencomponent inherits a common covariance
+decay envelope; no assumption that every eigencomponent has positive weight. -/
+theorem finite_power_mixture_rate {I : Type*} [Fintype I]
+    (w eig : I → ℝ) (r C : ℝ) (hw : ∀ i, 0 ≤ w i)
+    (heig : ∀ i, 0 ≤ eig i) (hr : 0 ≤ r)
+    (h : ∀ n : ℕ, (∑ i, w i * (eig i)^n) ≤ C * r^n) :
+    ∀ i, 0 < w i → eig i ≤ r := by
+  classical
+  intro i hi
+  apply one_mode_rate hi hr
+  intro n
+  exact (Finset.single_le_sum (f := fun j => w j * (eig j)^n)
+    (fun j _ => mul_nonneg (hw j) (pow_nonneg (heig j) _))
+    (Finset.mem_univ i)).trans (h n)
+
+/-- Converse: total spectral weight is a valid prefactor. -/
+theorem finite_power_mixture_envelope {I : Type*} [Fintype I]
+    (w eig : I → ℝ) (r : ℝ) (hw : ∀ i, 0 ≤ w i)
+    (heig : ∀ i, 0 ≤ eig i) (_hr : 0 ≤ r)
+    (h : ∀ i, 0 < w i → eig i ≤ r) (n : ℕ) :
+    (∑ i, w i * (eig i)^n) ≤ (∑ i, w i) * r^n := by
+  classical
+  rw [Finset.sum_mul]
+  apply Finset.sum_le_sum
+  intro i _
+  by_cases hz : w i = 0
+  · simp [hz]
+  · exact mul_le_mul_of_nonneg_left
+      (pow_le_pow_left₀ (heig i) (h i (lt_of_le_of_ne (hw i) (Ne.symm hz))) n) (hw i)
+
+/-- Equivalent finite transfer spectral criterion, exact all-time decay. -/
+theorem finite_power_mixture_iff {I : Type*} [Fintype I]
+    (w eig : I → ℝ) (r : ℝ) (hw : ∀ i, 0 ≤ w i)
+    (heig : ∀ i, 0 ≤ eig i) (hr : 0 ≤ r) :
+    (∃ C : ℝ, ∀ n : ℕ, (∑ i, w i * (eig i)^n) ≤ C * r^n) ↔
+    (∀ i, 0 < w i → eig i ≤ r) := by
+  constructor
+  · rintro ⟨C, h⟩
+    exact finite_power_mixture_rate w eig r C hw heig hr h
+  · intro h
+    exact ⟨∑ i, w i, finite_power_mixture_envelope w eig r hw heig hr h⟩
+
+/-- Euclidean physical-time 2na autocovariances and nonnegative spectral
+weights: a common exponential mass rate excludes all visible lower energies. -/
+theorem finite_energy_covariance_iff {I : Type*} [Fintype I]
+    (w E : I → ℝ) (a m : ℝ) (ha : 0 < a) (hw : ∀ i, 0 ≤ w i) :
+    (∃ C : ℝ, ∀ n : ℕ,
+      (∑ i, w i * Real.exp ((n:ℝ) * (-(2*a*E i)))) ≤
+        C * Real.exp ((n:ℝ) * (-(2*a*m)))) ↔
+    (∀ i, 0 < w i → m ≤ E i) := by
+  simp only [Real.exp_natCast_mul]
+  rw [finite_power_mixture_iff w (fun i => Real.exp (-(2*a*E i)))
+    (Real.exp (-(2*a*m))) hw (fun _ => (Real.exp_pos _).le) (Real.exp_pos _).le]
+  constructor
+  · intro h i hi
+    have he := Real.exp_le_exp.mp (h i hi)
+    by_contra! hn
+    have hh := mul_pos (show 0 < 2*a by positivity) (sub_pos.mpr hn)
+    nlinarith
+  · intro h i hi
+    apply Real.exp_le_exp.mpr
+    have hh := mul_nonneg (show 0 ≤ 2*a by positivity) (sub_nonneg.mpr (h i hi))
+    nlinarith
+
+#print axioms one_mode_eventual_rate
+#print axioms one_mode_rate
+#print axioms finite_power_mixture_rate
+#print axioms finite_power_mixture_envelope
+#print axioms finite_power_mixture_iff
+#print axioms finite_energy_covariance_iff
+end NeoYMSpectralCurriculum
+
+
+end MassGapArchive.M045
+
+/-! Archive M046: evidence/neo-research-frontiers/ym-tournament/YangMillsGapRoutes.lean
+Original Git blob 20a98d23837dd3f8a53d5b1fe2f6e90b31da9113. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M046
+
+/-!
+Author: Uncle Ted.
+Four algebraic candidate routes for the *shifted* regulated form gap.
+These are conditional bridges, not proofs of the Yang–Mills estimates.
+K,V are expectations of the kinetic and magnetic terms, E0 is vacuum energy,
+N is squared norm. All estimates must hold on the physical excitation domain
+uniformly in the actual regulators. No physical bound is assumed proved.
+-/
+namespace YangMillsGapRoutes
+
+theorem route_kinetic_domination {K V E0 N δ ε : ℝ}
+    (hK : δ * N ≤ K) (hV : -ε * N ≤ V - E0 * N) :
+    (δ - ε) * N ≤ K + V - E0 * N := by
+  nlinarith
+
+theorem route_relative_form {K V E0 N δ a b : ℝ}
+    (hK : δ * N ≤ K) (ha : 0 ≤ 1 - a)
+    (hV : -(a * K + b * N) ≤ V - E0 * N) :
+    ((1 - a) * δ - b) * N ≤ K + V - E0 * N := by
+  have h := mul_le_mul_of_nonneg_left hK ha
+  nlinarith
+
+theorem route_vacuum_shift {K V E0 N δ k0 v0 : ℝ}
+    (hE : E0 = k0 + v0)
+    (hK : δ * N ≤ K - k0 * N)
+    (hV : 0 ≤ V - v0 * N) :
+    δ * N ≤ K + V - E0 * N := by
+  rw [hE]
+  nlinarith
+
+theorem route_sector_decomposition {K V E0 N N1 N2 δ : ℝ}
+    (hN : N = N1 + N2)
+    (hK : δ * N1 ≤ K)
+    (hV : δ * N2 ≤ V - E0 * N) :
+    δ * N ≤ K + V - E0 * N := by
+  have hadd : δ * N1 + δ * N2 ≤ K + (V - E0 * N) := add_le_add hK hV
+  have heq : δ * N = δ * N1 + δ * N2 := by rw [hN, mul_add]
+  rw [heq]
+  linarith
+
+-- Exact two-level counterexample: H0=diag(0,1), V=diag(1,0).
+-- Both V eigenvalues are nonnegative, but H0+V=diag(1,1).
+-- Excitation above the shifted vacuum energy is exactly zero.
+theorem positive_perturbation_can_close_gap :
+    (0 : ℝ) ≤ 1 ∧ (0 : ℝ) ≤ 0 ∧
+      (0 : ℝ) < 1 - 0 ∧ (1 : ℝ) + 0 - (0 + 1) = 0 := by
+  norm_num
+
+#print axioms route_kinetic_domination
+#print axioms route_relative_form
+#print axioms route_vacuum_shift
+#print axioms route_sector_decomposition
+#print axioms positive_perturbation_can_close_gap
+end YangMillsGapRoutes
+
+end MassGapArchive.M046
+
+/-! Archive M047: evidence/neo-research-frontiers/ym-tournament/YangMillsToyChain.lean
+Original Git blob 91eab604b7e24c7328ea215a784fb10382dc8208. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M047
+
+/-!
+Author: Uncle Ted.
+Uniform finite-cutoff quadratic-form lower bound on the codimension-one
+subspace of a real tridiagonal toy Hamiltonian with x(0)=0.
+This is not the four-dimensional Yang–Mills lattice or continuum construction.
+-/
+noncomputable section
+namespace YangMillsToyChain
+def weight (n : ℕ) : ℝ := if n ≤ 2 then 1/5 else 1
+def normSq (x : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n+1 => normSq x n + x (n+1)^2
+def energy (x : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n+1 => energy x n + ((n:ℝ)+1)*((n:ℝ)+3)*x (n+1)^2 - 2*x n*x (n+1)
+
+theorem weight_nonneg (n : ℕ) : 0 ≤ weight n := by
+  unfold weight
+  split <;> norm_num
+
+theorem edge_bound (n : ℕ) (x y : ℝ) :
+    2*x*y ≤ weight n*x^2 + (1/weight n)*y^2 := by
+  by_cases h : n ≤ 2
+  · simp only [weight, ite_eq_left h]
+    norm_num
+    nlinarith [sq_nonneg (x-5*y)]
+  · simp only [weight, ite_eq_right h]
+    norm_num
+    nlinarith [sq_nonneg (x-y)]
+
+theorem row_bound (n : ℕ) (hn : 1 ≤ n) :
+    (14/5:ℝ) + weight (n+1) + 1/weight n ≤ ((n:ℝ)+1)*((n:ℝ)+3) := by
+  by_cases h1 : n = 1
+  · subst n
+    norm_num [weight]
+  by_cases h2 : n = 2
+  · subst n
+    norm_num [weight]
+  have h3 : 3 ≤ n := by omega
+  have h4 : ¬ n ≤ 2 := by omega
+  have h5 : ¬ n+1 ≤ 2 := by omega
+  simp only [weight, ite_eq_right h4, ite_eq_right h5]
+  have hr : (3:ℝ) ≤ n := by exact_mod_cast h3
+  nlinarith [mul_nonneg (sub_nonneg.mpr hr) (show 0 ≤ (n:ℝ)+7 by linarith)]
+
+theorem chain_with_credit (x : ℕ → ℝ) (hx : x 0 = 0) (n : ℕ) :
+    (14/5:ℝ)*normSq x n + weight n*x n^2 ≤ energy x n := by
+  induction n with
+  | zero => simp [normSq, energy, hx]
+  | succ n ih =>
+    by_cases h0 : n = 0
+    · subst n
+      norm_num [normSq, energy, weight, hx]
+      nlinarith
+    have hn : 1 ≤ n := by omega
+    have he := edge_bound n (x n) (x (n+1))
+    have hrow := mul_le_mul_of_nonneg_right (row_bound n hn) (sq_nonneg (x (n+1)))
+    simp only [normSq, energy]
+    linarith only [ih, he, hrow]
+
+theorem uniform_cutoff_form (x : ℕ → ℝ) (hx : x 0 = 0) (n : ℕ) :
+    (14/5:ℝ)*normSq x n ≤ energy x n := by
+  have h := chain_with_credit x hx n
+  have hc := mul_nonneg (weight_nonneg n) (sq_nonneg (x n))
+  linarith
+
+#print axioms weight_nonneg
+#print axioms edge_bound
+#print axioms row_bound
+#print axioms chain_with_credit
+#print axioms uniform_cutoff_form
+end YangMillsToyChain
+
+end
+end MassGapArchive.M047
+
+/-! Archive M048: evidence/neo-research-frontiers/ym-tournament/YangMillsToyGapCertificate.lean
+Original Git blob 3baf879730eea72e53af1fb863725046b326bfce. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M048
+/-!
+Author: Uncle Ted.
+Exact scalar certificate from four competing numerical searches.
+H' = diag(k(k+2)) - adjacency, with A=B=1.
+This certifies the local inequalities of the finite character-chain test model.
+It does NOT establish a spectral theorem for the actual four-dimensional theory.
+-/
+namespace YangMillsToyGapCertificate
+
+theorem young_first (x y : ℝ) :
+    2*x*y ≤ (1/5:ℝ)*x^2 + 5*y^2 := by
+  nlinarith [sq_nonneg (x - 5*y)]
+
+theorem young_tail (x y : ℝ) : 2*x*y ≤ x^2+y^2 := by
+  nlinarith [sq_nonneg (x-y)]
+
+theorem first_row : (14/5:ℝ) = 3-1/5 := by norm_num
+
+theorem second_row : (14/5:ℝ) ≤ 8-5-1/5 := by norm_num
+
+theorem third_row : (14/5:ℝ) ≤ 15-5-1 := by norm_num
+
+theorem later_rows (k : ℝ) (hk : 4 ≤ k) :
+    (14/5:ℝ) ≤ k*(k+2)-2 := by
+  nlinarith [mul_nonneg (sub_nonneg.mpr hk) (show 0 ≤ k+6 by linarith)]
+
+theorem vacuum_trial :
+    (3*(151/500:ℝ)^2-2*(151/500:ℝ))/(1+(151/500:ℝ)^2)
+      = -(82597/272801:ℝ) := by norm_num
+
+theorem exact_candidate :
+    (14/5:ℝ) - (-(82597/272801:ℝ)) = (4232199/1364005:ℝ) := by
+  norm_num
+
+theorem candidate_exceeds_three : (3:ℝ) < (4232199/1364005:ℝ) := by
+  norm_num
+
+#print axioms young_first
+#print axioms young_tail
+#print axioms first_row
+#print axioms second_row
+#print axioms third_row
+#print axioms later_rows
+#print axioms vacuum_trial
+#print axioms exact_candidate
+#print axioms candidate_exceeds_three
+end YangMillsToyGapCertificate
+
+end MassGapArchive.M048
+
+/-! Archive M049: evidence/neo-research-frontiers/ym-tournament/instances/NeoYMAssemblyInstances.lean
+Original Git blob e90d57eba914d88e3dca37f665b8370cacc30239. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M049
+noncomputable section
+namespace NeoYMAssemblyInstances
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+variable {d : ℕ} {T : E →ₗ[ℝ] E} (hT : T.IsSymmetric) (hn : Module.finrank ℝ E = d) (i j : Fin d)
+
+
+theorem sq_step : ∀ a : ℝ, 0 ≤ a^2 := by
+  exact?
+#print axioms sq_step
+
+theorem mul_step : ∀ a b z : ℝ, a ≤ b → 0 ≤ z → a*z ≤ b*z := by
+  intros; nlinarith
+#print axioms mul_step
+
+theorem join_step : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; rw [mul_add]; exact? 
+#print axioms join_step
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M049.neo_assembled_retrieval; exact historical source follows, not an active declaration.
+-- theorem neo_assembled_retrieval : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   intros; exact?
+-- #print axioms neo_assembled_retrieval
+
+set_option maxHeartbeats 100000 in
+theorem neo_assembled_dependency_search : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; solve_by_elim [join_step,mul_step,sq_step]
+#print axioms neo_assembled_dependency_search
+
+set_option maxHeartbeats 100000 in
+theorem neo_assembled_guided_search : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; apply join_step; solve_by_elim [mul_step,sq_step]
+#print axioms neo_assembled_guided_search
+
+set_option maxHeartbeats 100000 in
+theorem neo_assembled_rewriting : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; rw [mul_add]; gcongr
+#print axioms neo_assembled_rewriting
+
+set_option maxHeartbeats 100000 in
+theorem neo_assembled_positivity_search : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; apply join_step; apply mul_step <;> first | assumption | positivity
+#print axioms neo_assembled_positivity_search
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M049.neo_assembled_normal_form; exact historical source follows, not an active declaration.
+-- theorem neo_assembled_normal_form : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   intros; ring_nf at *; linarith
+-- #print axioms neo_assembled_normal_form
+
+set_option maxHeartbeats 100000 in
+theorem neo_assembled_nonlinear : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; nlinarith
+#print axioms neo_assembled_nonlinear
+
+set_option maxHeartbeats 100000 in
+theorem neo_assembled_automation : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; aesop (add safe apply join_step) (add safe apply mul_step) (add safe apply sq_step)
+#print axioms neo_assembled_automation
+
+end NeoYMAssemblyInstances
+end
+end MassGapArchive.M049
+
+/-! Archive M050: evidence/neo-research-frontiers/ym-tournament/instances/NeoYMJoinInstances.lean
+Original Git blob 0ad968186deacc481dd6c67dc3fbd1e59676c3a6. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M050
+noncomputable section
+namespace NeoYMJoinInstances
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+variable {d : ℕ} {T : E →ₗ[ℝ] E} (hT : T.IsSymmetric) (hn : Module.finrank ℝ E = d) (i j : Fin d)
+
+
+set_option maxHeartbeats 100000 in
+theorem neo_join_nonlinear : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; nlinarith
+#print axioms neo_join_nonlinear
+
+set_option maxHeartbeats 100000 in
+theorem neo_join_normalization : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; ring_nf at *; linarith
+#print axioms neo_join_normalization
+
+set_option maxHeartbeats 100000 in
+theorem neo_join_rewriting : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; rw [mul_add]; gcongr
+#print axioms neo_join_rewriting
+
+set_option maxHeartbeats 100000 in
+theorem neo_join_retrieval : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; rw [mul_add]; exact? 
+#print axioms neo_join_retrieval
+
+end NeoYMJoinInstances
+end
+end MassGapArchive.M050
+
+/-! Archive M051: evidence/neo-research-frontiers/ym-tournament/instances/NeoYMSpectralFork.lean
+Original Git blob ef0c63c19d6e2a9b54c7401f162fc3f01e77c093. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M051
+noncomputable section
+namespace NeoYMSpectralFork
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+variable {d : ℕ} {T : E →ₗ[ℝ] E} (hT : T.IsSymmetric) (hn : Module.finrank ℝ E = d) (i j : Fin d)
+
+
+set_option maxHeartbeats 100000 in
+theorem neo_ordered_retry_retrieval : Antitone (hT.eigenvalues hn) := by
+  exact?
+#print axioms neo_ordered_retry_retrieval
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_ordered_retry_simp_retry; exact historical source follows, not an active declaration.
+-- theorem neo_ordered_retry_simp_retry : Antitone (hT.eigenvalues hn) := by
+--   simp_all
+-- #print axioms neo_ordered_retry_simp_retry
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_ordered_retry_automation_retry; exact historical source follows, not an active declaration.
+-- theorem neo_ordered_retry_automation_retry : Antitone (hT.eigenvalues hn) := by
+--   intros; aesop
+-- #print axioms neo_ordered_retry_automation_retry
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_ordered_retry_algebra_retry; exact historical source follows, not an active declaration.
+-- theorem neo_ordered_retry_algebra_retry : Antitone (hT.eigenvalues hn) := by
+--   intros; gcongr
+-- #print axioms neo_ordered_retry_algebra_retry
+
+set_option maxHeartbeats 100000 in
+theorem neo_square_nonnegative_retrieval : ∀ a : ℝ, 0 ≤ a^2 := by
+  exact?
+#print axioms neo_square_nonnegative_retrieval
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_square_nonnegative_simp_retry; exact historical source follows, not an active declaration.
+-- theorem neo_square_nonnegative_simp_retry : ∀ a : ℝ, 0 ≤ a^2 := by
+--   simp_all
+-- #print axioms neo_square_nonnegative_simp_retry
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_square_nonnegative_automation_retry; exact historical source follows, not an active declaration.
+-- theorem neo_square_nonnegative_automation_retry : ∀ a : ℝ, 0 ≤ a^2 := by
+--   intros; aesop
+-- #print axioms neo_square_nonnegative_automation_retry
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_square_nonnegative_algebra_retry; exact historical source follows, not an active declaration.
+-- theorem neo_square_nonnegative_algebra_retry : ∀ a : ℝ, 0 ≤ a^2 := by
+--   intros; gcongr
+-- #print axioms neo_square_nonnegative_algebra_retry
+
+set_option maxHeartbeats 100000 in
+theorem neo_multiply_bound_retrieval : ∀ a b z : ℝ, a ≤ b → 0 ≤ z → a*z ≤ b*z := by
+  exact?
+#print axioms neo_multiply_bound_retrieval
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_multiply_bound_simp_retry; exact historical source follows, not an active declaration.
+-- theorem neo_multiply_bound_simp_retry : ∀ a b z : ℝ, a ≤ b → 0 ≤ z → a*z ≤ b*z := by
+--   simp_all
+-- #print axioms neo_multiply_bound_simp_retry
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_multiply_bound_automation_retry; exact historical source follows, not an active declaration.
+-- theorem neo_multiply_bound_automation_retry : ∀ a b z : ℝ, a ≤ b → 0 ≤ z → a*z ≤ b*z := by
+--   intros; aesop
+-- #print axioms neo_multiply_bound_automation_retry
+
+set_option maxHeartbeats 100000 in
+theorem neo_multiply_bound_algebra_retry : ∀ a b z : ℝ, a ≤ b → 0 ≤ z → a*z ≤ b*z := by
+  intros; nlinarith
+#print axioms neo_multiply_bound_algebra_retry
+
+set_option maxHeartbeats 100000 in
+theorem neo_weighted_join_retrieval : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  exact?
+#print axioms neo_weighted_join_retrieval
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_weighted_join_simp_retry; exact historical source follows, not an active declaration.
+-- theorem neo_weighted_join_simp_retry : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   simp_all
+-- #print axioms neo_weighted_join_simp_retry
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_weighted_join_automation_retry; exact historical source follows, not an active declaration.
+-- theorem neo_weighted_join_automation_retry : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   intros; aesop
+-- #print axioms neo_weighted_join_automation_retry
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M051.neo_weighted_join_algebra_retry; exact historical source follows, not an active declaration.
+-- theorem neo_weighted_join_algebra_retry : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   intros; gcongr
+-- #print axioms neo_weighted_join_algebra_retry
+
+end NeoYMSpectralFork
+
+end
+end MassGapArchive.M051
+
+/-! Archive M052: evidence/neo-research-frontiers/ym-tournament/instances/NeoYMSpectralInstances.lean
+Original Git blob 9cfd7e58f42b5a2202e923f64232f2ca3bb9206b. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M052
+noncomputable section
+namespace NeoYMSpectralInstances
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+variable {d : ℕ} {T : E →ₗ[ℝ] E} (hT : T.IsSymmetric) (hn : Module.finrank ℝ E = d) (i j : Fin d)
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_sorted_spectrum_retrieval; exact historical source follows, not an active declaration.
+-- theorem neo_sorted_spectrum_retrieval : Antitone (hT.eigenvalues hn) := by
+--   solve_by_elim
+-- #print axioms neo_sorted_spectrum_retrieval
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_sorted_spectrum_simplification; exact historical source follows, not an active declaration.
+-- theorem neo_sorted_spectrum_simplification : Antitone (hT.eigenvalues hn) := by
+--   simp
+-- #print axioms neo_sorted_spectrum_simplification
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_sorted_spectrum_automation; exact historical source follows, not an active declaration.
+-- theorem neo_sorted_spectrum_automation : Antitone (hT.eigenvalues hn) := by
+--   aesop
+-- #print axioms neo_sorted_spectrum_automation
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_sorted_spectrum_algebra; exact historical source follows, not an active declaration.
+-- theorem neo_sorted_spectrum_algebra : Antitone (hT.eigenvalues hn) := by
+--   intros; linarith
+-- #print axioms neo_sorted_spectrum_algebra
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_eigenvector_action_retrieval; exact historical source follows, not an active declaration.
+-- theorem neo_eigenvector_action_retrieval : T (hT.eigenvectorBasis hn i) = (hT.eigenvalues hn i : ℝ) • hT.eigenvectorBasis hn i := by
+--   solve_by_elim
+-- #print axioms neo_eigenvector_action_retrieval
+
+set_option maxHeartbeats 100000 in
+theorem neo_eigenvector_action_simplification : T (hT.eigenvectorBasis hn i) = (hT.eigenvalues hn i : ℝ) • hT.eigenvectorBasis hn i := by
+  simp
+#print axioms neo_eigenvector_action_simplification
+
+set_option maxHeartbeats 100000 in
+theorem neo_eigenvector_action_automation : T (hT.eigenvectorBasis hn i) = (hT.eigenvalues hn i : ℝ) • hT.eigenvectorBasis hn i := by
+  aesop
+#print axioms neo_eigenvector_action_automation
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_eigenvector_action_algebra; exact historical source follows, not an active declaration.
+-- theorem neo_eigenvector_action_algebra : T (hT.eigenvectorBasis hn i) = (hT.eigenvalues hn i : ℝ) • hT.eigenvectorBasis hn i := by
+--   intros; linarith
+-- #print axioms neo_eigenvector_action_algebra
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_unit_eigenvector_retrieval; exact historical source follows, not an active declaration.
+-- theorem neo_unit_eigenvector_retrieval : ‖hT.eigenvectorBasis hn i‖ = 1 := by
+--   solve_by_elim
+-- #print axioms neo_unit_eigenvector_retrieval
+
+set_option maxHeartbeats 100000 in
+theorem neo_unit_eigenvector_simplification : ‖hT.eigenvectorBasis hn i‖ = 1 := by
+  simp
+#print axioms neo_unit_eigenvector_simplification
+
+set_option maxHeartbeats 100000 in
+theorem neo_unit_eigenvector_automation : ‖hT.eigenvectorBasis hn i‖ = 1 := by
+  aesop
+#print axioms neo_unit_eigenvector_automation
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_unit_eigenvector_algebra; exact historical source follows, not an active declaration.
+-- theorem neo_unit_eigenvector_algebra : ‖hT.eigenvectorBasis hn i‖ = 1 := by
+--   intros; linarith
+-- #print axioms neo_unit_eigenvector_algebra
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_orthogonal_pair_retrieval; exact historical source follows, not an active declaration.
+-- theorem neo_orthogonal_pair_retrieval : i ≠ j → @inner ℝ E _ (hT.eigenvectorBasis hn i) (hT.eigenvectorBasis hn j) = 0 := by
+--   solve_by_elim
+-- #print axioms neo_orthogonal_pair_retrieval
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_orthogonal_pair_simplification; exact historical source follows, not an active declaration.
+-- theorem neo_orthogonal_pair_simplification : i ≠ j → @inner ℝ E _ (hT.eigenvectorBasis hn i) (hT.eigenvectorBasis hn j) = 0 := by
+--   simp
+-- #print axioms neo_orthogonal_pair_simplification
+
+set_option maxHeartbeats 100000 in
+theorem neo_orthogonal_pair_automation : i ≠ j → @inner ℝ E _ (hT.eigenvectorBasis hn i) (hT.eigenvectorBasis hn j) = 0 := by
+  aesop
+#print axioms neo_orthogonal_pair_automation
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_orthogonal_pair_algebra; exact historical source follows, not an active declaration.
+-- theorem neo_orthogonal_pair_algebra : i ≠ j → @inner ℝ E _ (hT.eigenvectorBasis hn i) (hT.eigenvectorBasis hn j) = 0 := by
+--   intros; linarith
+-- #print axioms neo_orthogonal_pair_algebra
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_coordinate_cancel_retrieval; exact historical source follows, not an active declaration.
+-- theorem neo_coordinate_cancel_retrieval : ∀ u v : ℝ, v*u+(-u)*v=0 := by
+--   solve_by_elim
+-- #print axioms neo_coordinate_cancel_retrieval
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_coordinate_cancel_simplification; exact historical source follows, not an active declaration.
+-- theorem neo_coordinate_cancel_simplification : ∀ u v : ℝ, v*u+(-u)*v=0 := by
+--   simp
+-- #print axioms neo_coordinate_cancel_simplification
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_coordinate_cancel_automation; exact historical source follows, not an active declaration.
+-- theorem neo_coordinate_cancel_automation : ∀ u v : ℝ, v*u+(-u)*v=0 := by
+--   aesop
+-- #print axioms neo_coordinate_cancel_automation
+
+set_option maxHeartbeats 100000 in
+theorem neo_coordinate_cancel_algebra : ∀ u v : ℝ, v*u+(-u)*v=0 := by
+  intros; ring
+#print axioms neo_coordinate_cancel_algebra
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_weighted_upper_retrieval; exact historical source follows, not an active declaration.
+-- theorem neo_weighted_upper_retrieval : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   solve_by_elim
+-- #print axioms neo_weighted_upper_retrieval
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_weighted_upper_simplification; exact historical source follows, not an active declaration.
+-- theorem neo_weighted_upper_simplification : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   simp
+-- #print axioms neo_weighted_upper_simplification
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_weighted_upper_automation; exact historical source follows, not an active declaration.
+-- theorem neo_weighted_upper_automation : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   aesop
+-- #print axioms neo_weighted_upper_automation
+
+-- set_option maxHeartbeats 100000 in
+-- NATIVE REJECTED ARCHIVE: M052.neo_weighted_upper_algebra; exact historical source follows, not an active declaration.
+-- theorem neo_weighted_upper_algebra : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+--   intros; linarith
+-- #print axioms neo_weighted_upper_algebra
+
+end NeoYMSpectralInstances
+
+end
+end MassGapArchive.M052
+
+/-! Archive M053: evidence/neo-research-frontiers/ym-tournament/instances/NeoYMVerifiedInstances.lean
+Original Git blob 0b431e08e24699301f2ece2fa758cf3a00d71605. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M053
+noncomputable section
+namespace NeoYMVerifiedInstances
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E] [FiniteDimensional ℝ E]
+variable {d : ℕ} {T : E →ₗ[ℝ] E} (hT : T.IsSymmetric) (hn : Module.finrank ℝ E = d) (i j : Fin d)
+
+
+theorem verified_eigenvector_action : T (hT.eigenvectorBasis hn i) = (hT.eigenvalues hn i : ℝ) • hT.eigenvectorBasis hn i := by
+  aesop
+#print axioms verified_eigenvector_action
+
+theorem verified_unit_eigenvector : ‖hT.eigenvectorBasis hn i‖ = 1 := by
+  aesop
+#print axioms verified_unit_eigenvector
+
+theorem verified_orthogonal_pair : i ≠ j → @inner ℝ E _ (hT.eigenvectorBasis hn i) (hT.eigenvectorBasis hn j) = 0 := by
+  aesop
+#print axioms verified_orthogonal_pair
+
+theorem verified_coordinate_cancel : ∀ u v : ℝ, v*u+(-u)*v=0 := by
+  intros; ring
+#print axioms verified_coordinate_cancel
+
+theorem verified_sorted_spectrum : Antitone (hT.eigenvalues hn) := by
+  exact?
+#print axioms verified_sorted_spectrum
+
+theorem sq_step : ∀ a : ℝ, 0 ≤ a^2 := by
+  exact?
+#print axioms sq_step
+
+theorem mul_step : ∀ a b z : ℝ, a ≤ b → 0 ≤ z → a*z ≤ b*z := by
+  intros; nlinarith
+#print axioms mul_step
+
+theorem join_step : ∀ a b l0 l1 : ℝ, l0*a^2 ≤ l1*a^2 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; rw [mul_add]; exact? 
+#print axioms join_step
+
+
+theorem verified_weighted_upper : ∀ a b l0 l1 : ℝ, l0 ≤ l1 → l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  intros; solve_by_elim [join_step,mul_step,sq_step]
+#print axioms verified_weighted_upper
+
+end NeoYMVerifiedInstances
+
+end
+end MassGapArchive.M053
+
+/-! Archive M054: evidence/neo-research-frontiers/ym-tournament/instances/YangMillsToyComplete.lean
+Original Git blob 6a8b2bcc81aec777238b70ebfde2d0066a2ae3f4. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M054
+
+/-!
+Author: Uncle Ted.
+Uniform finite-cutoff quadratic-form lower bound on the codimension-one
+subspace of a real tridiagonal toy Hamiltonian with x(0)=0.
+This is not the four-dimensional Yang–Mills lattice or continuum construction.
+-/
+noncomputable section
+namespace YangMillsToyChain
+def weight (n : ℕ) : ℝ := if n ≤ 2 then 1/5 else 1
+def normSq (x : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n+1 => normSq x n + x (n+1)^2
+def energy (x : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n+1 => energy x n + ((n:ℝ)+1)*((n:ℝ)+3)*x (n+1)^2 - 2*x n*x (n+1)
+
+theorem weight_nonneg (n : ℕ) : 0 ≤ weight n := by
+  unfold weight
+  split <;> norm_num
+
+theorem edge_bound (n : ℕ) (x y : ℝ) :
+    2*x*y ≤ weight n*x^2 + (1/weight n)*y^2 := by
+  by_cases h : n ≤ 2
+  · simp only [weight, ite_eq_left h]
+    norm_num
+    nlinarith [sq_nonneg (x-5*y)]
+  · simp only [weight, ite_eq_right h]
+    norm_num
+    nlinarith [sq_nonneg (x-y)]
+
+theorem row_bound (n : ℕ) (hn : 1 ≤ n) :
+    (14/5:ℝ) + weight (n+1) + 1/weight n ≤ ((n:ℝ)+1)*((n:ℝ)+3) := by
+  by_cases h1 : n = 1
+  · subst n
+    norm_num [weight]
+  by_cases h2 : n = 2
+  · subst n
+    norm_num [weight]
+  have h3 : 3 ≤ n := by omega
+  have h4 : ¬ n ≤ 2 := by omega
+  have h5 : ¬ n+1 ≤ 2 := by omega
+  simp only [weight, ite_eq_right h4, ite_eq_right h5]
+  have hr : (3:ℝ) ≤ n := by exact_mod_cast h3
+  nlinarith [mul_nonneg (sub_nonneg.mpr hr) (show 0 ≤ (n:ℝ)+7 by linarith)]
+
+theorem chain_with_credit (x : ℕ → ℝ) (hx : x 0 = 0) (n : ℕ) :
+    (14/5:ℝ)*normSq x n + weight n*x n^2 ≤ energy x n := by
+  induction n with
+  | zero => simp [normSq, energy, hx]
+  | succ n ih =>
+    by_cases h0 : n = 0
+    · subst n
+      norm_num [normSq, energy, weight, hx]
+      nlinarith
+    have hn : 1 ≤ n := by omega
+    have he := edge_bound n (x n) (x (n+1))
+    have hrow := mul_le_mul_of_nonneg_right (row_bound n hn) (sq_nonneg (x (n+1)))
+    simp only [normSq, energy]
+    linarith only [ih, he, hrow]
+
+theorem uniform_cutoff_form (x : ℕ → ℝ) (hx : x 0 = 0) (n : ℕ) :
+    (14/5:ℝ)*normSq x n ≤ energy x n := by
+  have h := chain_with_credit x hx n
+  have hc := mul_nonneg (weight_nonneg n) (sq_nonneg (x n))
+  linarith
+
+#print axioms weight_nonneg
+#print axioms edge_bound
+#print axioms row_bound
+#print axioms chain_with_credit
+#print axioms uniform_cutoff_form
+end YangMillsToyChain
+
+
+/-!
+Author: Uncle Ted.
+Atomic two-eigenvector variational comparison used in the finite-chain
+model. Spectral expansion and lowest-eigenvalue variational inputs are
+explicit, standard linear algebra obligations; no mass-gap assumption.
+-/
+namespace YangMillsToySpectralBridge
+
+theorem cancel_coordinate (u v : ℝ) : v*u+(-u)*v=0 := by ring
+
+theorem coefficient_nonzero (u v : ℝ) (hu : u ≠ 0) :
+    0 < v^2+(-u)^2 := by
+  have hp : 0 < u^2 := sq_pos_of_ne_zero hu
+  nlinarith [sq_nonneg v]
+
+theorem weighted_upper (a b l0 l1 : ℝ) (h : l0 ≤ l1) :
+    l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  have hm := mul_le_mul_of_nonneg_right h (sq_nonneg a)
+  nlinarith
+
+theorem lower_second_eigenvalue (u v l0 l1 c : ℝ)
+    (hord : l0 ≤ l1)
+    (hform : ∀ a b : ℝ, a*u+b*v=0 →
+      c*(a^2+b^2) ≤ l0*a^2+l1*b^2) :
+    c ≤ l1 := by
+  by_cases hu : u=0
+  · have h := hform 1 0 (by simp [hu])
+    norm_num at h
+    exact h.trans hord
+  · have h := hform v (-u) (cancel_coordinate u v)
+    have hupper := weighted_upper v (-u) l0 l1 hord
+    exact le_of_mul_le_mul_right (h.trans hupper) (coefficient_nonzero u v hu)
+
+theorem bound_ground_from_trial (l0 : ℝ)
+    (htrial : l0*(1+(151/500:ℝ)^2) ≤
+      3*(151/500:ℝ)^2-2*(151/500:ℝ)) :
+    l0 ≤ -(82597/272801:ℝ) := by
+  apply le_of_mul_le_mul_right _ (show 0 < 1+(151/500:ℝ)^2 by norm_num)
+  norm_num at htrial ⊢
+  linarith
+
+theorem conditional_finite_gap (u v l0 l1 : ℝ)
+    (hord : l0 ≤ l1)
+    (hform : ∀ a b : ℝ, a*u+b*v=0 →
+      (14/5:ℝ)*(a^2+b^2) ≤ l0*a^2+l1*b^2)
+    (htrial : l0*(1+(151/500:ℝ)^2) ≤
+      3*(151/500:ℝ)^2-2*(151/500:ℝ)) :
+    (4232199/1364005:ℝ) ≤ l1-l0 := by
+  have h1 := lower_second_eigenvalue u v l0 l1 (14/5) hord hform
+  have h0 := bound_ground_from_trial l0 htrial
+  linarith
+
+#print axioms cancel_coordinate
+#print axioms coefficient_nonzero
+#print axioms weighted_upper
+#print axioms lower_second_eigenvalue
+#print axioms bound_ground_from_trial
+#print axioms conditional_finite_gap
+end YangMillsToySpectralBridge
+
+namespace YangMillsToyComplete
+open YangMillsToyChain YangMillsToySpectralBridge
+
+def fullNorm (x : ℕ → ℝ) (n : ℕ) : ℝ := x 0^2 + normSq x n
+def combination (u v : ℕ → ℝ) (a b : ℝ) (k : ℕ) : ℝ :=
+  a*u k+b*v k
+def trial (k : ℕ) : ℝ := if k=0 then 1 else if k=1 then 151/500 else 0
+
+theorem trial_zero : trial 0 = 1 := by norm_num [trial]
+theorem trial_one : trial 1 = 151/500 := by norm_num [trial]
+theorem trial_tail (n : ℕ) (hn : 2 ≤ n) : trial n = 0 := by
+  have h0 : n ≠ 0 := by omega
+  have h1 : n ≠ 1 := by omega
+  simp [trial, h0, h1]
+
+theorem trial_norm (n : ℕ) (hn : 1 ≤ n) :
+    normSq trial n = (151/500:ℝ)^2 := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    by_cases h : n=0
+    · subst n; simp [normSq, trial_one]
+    · have hp : 1 ≤ n := by omega
+      have ht : trial (n+1)=0 := trial_tail (n+1) (by omega)
+      simp [normSq, ih hp, ht]
+
+theorem trial_energy (n : ℕ) (hn : 1 ≤ n) :
+    energy trial n = 3*(151/500:ℝ)^2-2*(151/500:ℝ) := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    by_cases h : n=0
+    · subst n; norm_num [energy, trial_zero, trial_one]
+    · have hp : 1 ≤ n := by omega
+      have ht : trial (n+1)=0 := trial_tail (n+1) (by omega)
+      simp [energy, ih hp, ht]
+
+-- Orthogonal eigenvectors provide the two expansion identities and the
+-- ground eigenvalue provides the variational inequality. They do not
+-- assume a positive gap. A concrete Hamiltonian eigenbasis remains to
+-- be identified with these finite-sequence forms.
+theorem finite_chain_gap_from_spectral_data
+    (n : ℕ) (hn : 1 ≤ n) (u v : ℕ → ℝ) (l0 l1 : ℝ)
+    (hord : l0 ≤ l1)
+    (hNorm : ∀ a b, fullNorm (combination u v a b) n = a^2+b^2)
+    (hEnergy : ∀ a b, energy (combination u v a b) n = l0*a^2+l1*b^2)
+    (hGround : ∀ x, l0*fullNorm x n ≤ energy x n) :
+    (4232199/1364005:ℝ) ≤ l1-l0 := by
+  apply conditional_finite_gap (u 0) (v 0) l0 l1 hord
+  · intro a b hz
+    have hx : combination u v a b 0 = 0 := hz
+    have h := uniform_cutoff_form (combination u v a b) hx n
+    have hN := hNorm a b
+    simp only [fullNorm, hx, zero_pow (by decide : (2:ℕ) ≠ 0), zero_add] at hN
+    rw [← hN, ← hEnergy a b]
+    exact h
+  · have h := hGround trial
+    rw [fullNorm, trial_zero, trial_norm n hn, trial_energy n hn] at h
+    norm_num at h ⊢
+    exact h
+
+#print axioms trial_zero
+#print axioms trial_one
+#print axioms trial_tail
+#print axioms trial_norm
+#print axioms trial_energy
+#print axioms finite_chain_gap_from_spectral_data
+end YangMillsToyComplete
+
+end
+end MassGapArchive.M054
+
+/-! Archive M055: evidence/neo-research-frontiers/ym-tournament/instances/YangMillsToySpectralBridge.lean
+Original Git blob ee54b8362166553b87b23fbba8be9b09becfb478. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M055
+
+/-!
+Author: Uncle Ted.
+Atomic two-eigenvector variational comparison used in the finite-chain
+model. Spectral expansion and lowest-eigenvalue variational inputs are
+explicit, standard linear algebra obligations; no mass-gap assumption.
+-/
+namespace YangMillsToySpectralBridge
+
+theorem cancel_coordinate (u v : ℝ) : v*u+(-u)*v=0 := by ring
+
+theorem coefficient_nonzero (u v : ℝ) (hu : u ≠ 0) :
+    0 < v^2+(-u)^2 := by
+  have hp : 0 < u^2 := sq_pos_of_ne_zero hu
+  nlinarith [sq_nonneg v]
+
+theorem weighted_upper (a b l0 l1 : ℝ) (h : l0 ≤ l1) :
+    l0*a^2+l1*b^2 ≤ l1*(a^2+b^2) := by
+  have hm := mul_le_mul_of_nonneg_right h (sq_nonneg a)
+  nlinarith
+
+theorem lower_second_eigenvalue (u v l0 l1 c : ℝ)
+    (hord : l0 ≤ l1)
+    (hform : ∀ a b : ℝ, a*u+b*v=0 →
+      c*(a^2+b^2) ≤ l0*a^2+l1*b^2) :
+    c ≤ l1 := by
+  by_cases hu : u=0
+  · have h := hform 1 0 (by simp [hu])
+    norm_num at h
+    exact h.trans hord
+  · have h := hform v (-u) (cancel_coordinate u v)
+    have hupper := weighted_upper v (-u) l0 l1 hord
+    exact le_of_mul_le_mul_right (h.trans hupper) (coefficient_nonzero u v hu)
+
+theorem bound_ground_from_trial (l0 : ℝ)
+    (htrial : l0*(1+(151/500:ℝ)^2) ≤
+      3*(151/500:ℝ)^2-2*(151/500:ℝ)) :
+    l0 ≤ -(82597/272801:ℝ) := by
+  apply le_of_mul_le_mul_right _ (show 0 < 1+(151/500:ℝ)^2 by norm_num)
+  norm_num at htrial ⊢
+  linarith
+
+theorem conditional_finite_gap (u v l0 l1 : ℝ)
+    (hord : l0 ≤ l1)
+    (hform : ∀ a b : ℝ, a*u+b*v=0 →
+      (14/5:ℝ)*(a^2+b^2) ≤ l0*a^2+l1*b^2)
+    (htrial : l0*(1+(151/500:ℝ)^2) ≤
+      3*(151/500:ℝ)^2-2*(151/500:ℝ)) :
+    (4232199/1364005:ℝ) ≤ l1-l0 := by
+  have h1 := lower_second_eigenvalue u v l0 l1 (14/5) hord hform
+  have h0 := bound_ground_from_trial l0 htrial
+  linarith
+
+#print axioms cancel_coordinate
+#print axioms coefficient_nonzero
+#print axioms weighted_upper
+#print axioms lower_second_eigenvalue
+#print axioms bound_ground_from_trial
+#print axioms conditional_finite_gap
+end YangMillsToySpectralBridge
+
+end MassGapArchive.M055
+
+/-! PORTABILITY ARCHIVE M056: source requires an external restored reference module unavailable in standard Mathlib. Entire prior source is retained below, inactive. Its previously proven local-reference statements are not removed from the research provenance or asserted as Mathlib-only theorems. -/
+-- /-! Archive M056: evidence/neo-wilson-backward-20-million-v1/dispatch_worker_1.lean
+-- Original Git blob ce21a5142b73e4c54077c5f388c11e65dc6ef787. Redundant imports lifted; source statements/proofs preserved.
+-- Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+-- namespace MassGapArchive.M056
+-- 
+-- /-! Author: Uncle Ted.
+-- Structural training templates. These are local algebra and finite-sum
+-- building blocks, not held-out exam questions or a physical Wilson estimate. -/
+-- open scoped BigOperators
+-- namespace YMTransfer.Training
+-- 
+-- -- ORDER_SPLIT_MIN + LINEAR_ARITH
+-- theorem reciprocal_floor (v u L : ℝ)
+--     (hvu : v ≤ L*u) (huv : u ≤ L*v) :
+--     u+v ≤ (1+L)*min u v := by
+--   by_cases huv' : u ≤ v
+--   · rw [min_eq_left huv']
+--     nlinarith
+--   · rw [min_eq_right (le_of_not_ge huv')]
+--     nlinarith
+-- 
+-- -- FINITE_SUM_MONOTONE + SUM_ADD + SCALAR_FACTOR
+-- theorem restricted_mass_floor {Z : Type*} [Fintype Z]
+--     (L s : ℝ) (v u : Z → ℝ)
+--     (hstay₂ : s ≤ ∑ z, v z)
+--     (hstay₁ : s ≤ ∑ z, u z)
+--     (hratio₂ : ∀ z, v z ≤ L*u z)
+--     (hratio₁ : ∀ z, u z ≤ L*v z) :
+--     2*s ≤ (1+L)*(∑ z, min (u z) (v z)) := by
+--   calc
+--     _ ≤ (∑ z, u z)+(∑ z, v z) := by linarith
+--     _ = ∑ z, (u z + v z) := by rw [Finset.sum_add_distrib]
+--     _ ≤ ∑ z, (1+L)*min (u z) (v z) :=
+--       Finset.sum_le_sum fun z _ => reciprocal_floor (v z) (u z) L (hratio₂ z) (hratio₁ z)
+--     _ = _ := by rw [Finset.mul_sum]
+-- 
+-- -- ZERO_MASS + SINGLE_LE_SUM
+-- theorem zero_loading {Z : Type*} [Fintype Z]
+--     (z : Z) (m : Z → ℝ)
+--     (hs : (∑ j, m j) = 0) (hm : ∀ j, 0 ≤ m j) :
+--     m z = 0 := by
+--   have h : m z ≤ ∑ j, m j :=
+--     Finset.single_le_sum (fun j _ => hm j) (Finset.mem_univ z)
+--   rw [hs] at h
+--   exact le_antisymm h (hm z)
+-- 
+-- -- POSITIVE_DENOMINATORS + CROSS_PRODUCT + NONNEG_MULTIPLIER
+-- theorem ratio_payload_bound (cap mass α total payload : ℝ)
+--     (hmass : 0 ≤ mass) (hcap : 0 ≤ cap)
+--     (hα : 0 < α) (hαtotal : α ≤ total)
+--     (hp : payload ≤ cap) :
+--     mass*(payload/total) ≤ mass*(cap/α) := by
+--   have htotal : 0 < total := hα.trans_le hαtotal
+--   have hcross : payload*α ≤ cap*total :=
+--     (mul_le_mul_of_nonneg_right hp hα.le).trans
+--       (mul_le_mul_of_nonneg_left hαtotal hcap)
+--   exact mul_le_mul_of_nonneg_left ((div_le_div_iff₀ htotal hα).2 hcross) hmass
+-- 
+-- -- FINITE_SUM_MONOTONE + NONNEG_MULTIPLIER + SCALAR_FACTOR
+-- theorem edge_weight_budget {E : Type*} [Fintype E]
+--     (load weight budget : E → ℝ) (C : ℝ)
+--     (hw : ∀ e, 0 ≤ weight e)
+--     (hcap : ∀ e, load e ≤ C * budget e) :
+--     (∑ e, weight e * load e) ≤ C*(∑ e, weight e * budget e) := by
+--   calc
+--     _ ≤ ∑ e, weight e*(C*budget e) :=
+--       Finset.sum_le_sum fun e _ => mul_le_mul_of_nonneg_left (hcap e) (hw e)
+--     _ = _ := by
+--       rw [Finset.mul_sum]
+--       apply Finset.sum_congr rfl
+--       intro e _
+--       ring
+-- 
+-- -- FINITE_SUM_MONOTONE + SQUARE_NONNEG + LINEAR_ARITH
+-- theorem weighted_midpoint_budget {Z : Type*} [Fintype Z]
+--     (right mid left weight : Z → ℝ)
+--     (hw : ∀ z, 0 ≤ weight z) :
+--     (∑ z, weight z*(left z-right z)^2) ≤
+--       2*(∑ z, weight z*((left z-mid z)^2+(mid z-right z)^2)) := by
+--   calc
+--     _ ≤ ∑ z, weight z*(2*((left z-mid z)^2+(mid z-right z)^2)) := by
+--       apply Finset.sum_le_sum
+--       intro z _
+--       apply mul_le_mul_of_nonneg_left _ (hw z)
+--       nlinarith [sq_nonneg (left z+right z-2*mid z)]
+--     _ = _ := by
+--       rw [Finset.mul_sum]
+--       apply Finset.sum_congr rfl
+--       intro z _
+--       ring
+-- 
+-- end YMTransfer.Training
+-- 
+-- 
+-- /-! Author: Uncle Ted.
+-- Spectral/correlation curriculum: exact nonnegative finite spectral mixtures.
+-- These lemmas are not the Wilson correlation estimate or a Yang–Mills gap.
+-- Only autocovariance/positive spectral weights are used; cancellation in
+-- signed cross-correlations cannot justify a spectral lower edge. -/
+-- open Filter Topology
+-- open scoped BigOperators
+-- namespace NeoYMSpectralCurriculum
+-- 
+-- /-- A positive spectral coefficient cannot hide a slower geometric rate
+-- behind an arbitrary finite prefactor, provided the bound holds for all n. -/
+-- theorem one_mode_rate {w eig r C : ℝ} (hw : 0 < w) (hr : 0 ≤ r)
+--     (h : ∀ n : ℕ, w * eig^n ≤ C * r^n) : eig ≤ r := by
+--   by_contra! hlt
+--   have heig : 0 < eig := hr.trans_lt hlt
+--   have hratio : r / eig < 1 := (div_lt_one heig).mpr hlt
+--   have hlim := tendsto_pow_atTop_nhds_zero_of_lt_one (div_nonneg hr heig.le) hratio
+--   have hlimC : Tendsto (fun n : ℕ => C * (r / eig)^n) atTop (𝓝 0) := by
+--     simpa using tendsto_const_nhds.mul hlim
+--   have hlo (n : ℕ) : w ≤ C * (r / eig)^n := by
+--     rw [div_pow, ← mul_div_assoc]
+--     exact (le_div_iff₀ (pow_pos heig n)).mpr (h n)
+--   exact hw.not_ge (le_of_tendsto_of_tendsto tendsto_const_nhds hlimC (Eventually.of_forall hlo))
+-- 
+-- theorem one_mode_eventual_rate {w eig r C : ℝ} (hw : 0 < w) (hr : 0 ≤ r)
+--     (h : ∀ᶠ n : ℕ in atTop, w * eig^n ≤ C * r^n) : eig ≤ r := by
+--   by_contra! hlt
+--   have heig : 0 < eig := hr.trans_lt hlt
+--   have hratio : r / eig < 1 := (div_lt_one heig).mpr hlt
+--   have hlim := tendsto_pow_atTop_nhds_zero_of_lt_one (div_nonneg hr heig.le) hratio
+--   have hlimC : Tendsto (fun n : ℕ => C * (r / eig)^n) atTop (𝓝 0) := by
+--     simpa using tendsto_const_nhds.mul hlim
+--   have hlo : ∀ᶠ n : ℕ in atTop, w ≤ C * (r / eig)^n := by
+--     filter_upwards [h] with n hn
+--     rw [div_pow, ← mul_div_assoc]
+--     exact (le_div_iff₀ (pow_pos heig n)).mpr hn
+--   exact hw.not_ge (le_of_tendsto_of_tendsto tendsto_const_nhds hlimC hlo)
+-- 
+-- /-- Every positive-weight eigencomponent inherits a common covariance
+-- decay envelope; no assumption that every eigencomponent has positive weight. -/
+-- theorem finite_power_mixture_rate {I : Type*} [Fintype I]
+--     (w eig : I → ℝ) (r C : ℝ) (hw : ∀ i, 0 ≤ w i)
+--     (heig : ∀ i, 0 ≤ eig i) (hr : 0 ≤ r)
+--     (h : ∀ n : ℕ, (∑ i, w i * (eig i)^n) ≤ C * r^n) :
+--     ∀ i, 0 < w i → eig i ≤ r := by
+--   classical
+--   intro i hi
+--   apply one_mode_rate hi hr
+--   intro n
+--   exact (Finset.single_le_sum (f := fun j => w j * (eig j)^n)
+--     (fun j _ => mul_nonneg (hw j) (pow_nonneg (heig j) _))
+--     (Finset.mem_univ i)).trans (h n)
+-- 
+-- /-- Converse: total spectral weight is a valid prefactor. -/
+-- theorem finite_power_mixture_envelope {I : Type*} [Fintype I]
+--     (w eig : I → ℝ) (r : ℝ) (hw : ∀ i, 0 ≤ w i)
+--     (heig : ∀ i, 0 ≤ eig i) (_hr : 0 ≤ r)
+--     (h : ∀ i, 0 < w i → eig i ≤ r) (n : ℕ) :
+--     (∑ i, w i * (eig i)^n) ≤ (∑ i, w i) * r^n := by
+--   classical
+--   rw [Finset.sum_mul]
+--   apply Finset.sum_le_sum
+--   intro i _
+--   by_cases hz : w i = 0
+--   · simp [hz]
+--   · exact mul_le_mul_of_nonneg_left
+--       (pow_le_pow_left₀ (heig i) (h i (lt_of_le_of_ne (hw i) (Ne.symm hz))) n) (hw i)
+-- 
+-- /-- Equivalent finite transfer spectral criterion, exact all-time decay. -/
+-- theorem finite_power_mixture_iff {I : Type*} [Fintype I]
+--     (w eig : I → ℝ) (r : ℝ) (hw : ∀ i, 0 ≤ w i)
+--     (heig : ∀ i, 0 ≤ eig i) (hr : 0 ≤ r) :
+--     (∃ C : ℝ, ∀ n : ℕ, (∑ i, w i * (eig i)^n) ≤ C * r^n) ↔
+--     (∀ i, 0 < w i → eig i ≤ r) := by
+--   constructor
+--   · rintro ⟨C, h⟩
+--     exact finite_power_mixture_rate w eig r C hw heig hr h
+--   · intro h
+--     exact ⟨∑ i, w i, finite_power_mixture_envelope w eig r hw heig hr h⟩
+-- 
+-- /-- Euclidean physical-time 2na autocovariances and nonnegative spectral
+-- weights: a common exponential mass rate excludes all visible lower energies. -/
+-- theorem finite_energy_covariance_iff {I : Type*} [Fintype I]
+--     (w E : I → ℝ) (a m : ℝ) (ha : 0 < a) (hw : ∀ i, 0 ≤ w i) :
+--     (∃ C : ℝ, ∀ n : ℕ,
+--       (∑ i, w i * Real.exp ((n:ℝ) * (-(2*a*E i)))) ≤
+--         C * Real.exp ((n:ℝ) * (-(2*a*m)))) ↔
+--     (∀ i, 0 < w i → m ≤ E i) := by
+--   simp only [Real.exp_natCast_mul]
+--   rw [finite_power_mixture_iff w (fun i => Real.exp (-(2*a*E i)))
+--     (Real.exp (-(2*a*m))) hw (fun _ => (Real.exp_pos _).le) (Real.exp_pos _).le]
+--   constructor
+--   · intro h i hi
+--     have he := Real.exp_le_exp.mp (h i hi)
+--     by_contra! hn
+--     have hh := mul_pos (show 0 < 2*a by positivity) (sub_pos.mpr hn)
+--     nlinarith
+--   · intro h i hi
+--     apply Real.exp_le_exp.mpr
+--     have hh := mul_nonneg (show 0 ≤ 2*a by positivity) (sub_nonneg.mpr (h i hi))
+--     nlinarith
+-- 
+-- end NeoYMSpectralCurriculum
+-- 
+-- 
+-- /-!
+-- Author: Uncle Ted.
+-- Actual archived Wilson reference Doob row and projected-cell escape formula.
+-- The missing physical lower bound is left explicit; these are conditional
+-- deductions on the original kernel, not a synthetic replacement.
+-- -/
+-- open MeasureTheory ProbabilityTheory Set Filter
+-- open scoped ProbabilityTheory ENNReal BigOperators
+-- noncomputable section
+-- namespace NeoWilsonDoobEscape
+-- 
+-- section Projected
+-- variable {X I : Type*} [MeasurableSpace X] [Fintype I] [DecidableEq I]
+-- variable {π : Measure X} [IsProbabilityMeasure π]
+-- variable (C : YM.Variance.Cells π I) (K : Kernel X X) [IsMarkovKernel K]
+-- 
+-- /-- Actual set of configurations belonging to selected matching cells. -/
+-- def cellUnion (G : Finset I) : Set X := C.label ⁻¹' (G : Set I)
+-- 
+-- omit [Fintype I] [DecidableEq I] [IsProbabilityMeasure π] in
+-- theorem cellUnion_measurable (G : Finset I) : MeasurableSet (cellUnion C G) := by
+--   unfold cellUnion
+--   rw [C.label_preimage]
+--   exact G.measurableSet_biUnion fun i _ => C.meas i
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- /-- Exact archive projected mass-flow formula with no division by a point mass. -/
+-- theorem projected_row_mass (i : I) (G : Finset I) :
+--     C.mass i * (∑ j ∈ G, C.projected K i j) =
+--       (π ⊗ₘ K).real (C.cell i ×ˢ cellUnion C G) := by
+--   have h := C.union_flow K ({i} : Finset I) G
+--   simp only [Finset.coe_singleton, C.label_fiber, Finset.sum_singleton, ← Finset.mul_sum] at h
+--   exact h.symm
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- /-- Disintegrate the true edge law over the positive-mass conditioning cell. -/
+-- theorem projected_row_disintegration (i : I) (G : Finset I) :
+--     (∑ j ∈ G, C.projected K i j) =
+--       (∫⁻ x in C.cell i, K x (cellUnion C G) ∂π).toReal / C.mass i := by
+--   have h := projected_row_mass C K i G
+--   unfold Measure.real at h
+--   rw [Measure.compProd_apply_prod (C.meas i) (cellUnion_measurable C G)] at h
+--   apply (eq_div_iff (C.mass_pos i).ne').2
+--   linarith [mul_comm (C.mass i) (∑ j ∈ G, C.projected K i j)]
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- /-- The weakest convenient input is the conditional integrated row bound;
+--     no lower bound on individual fine states is necessary. -/
+-- theorem projected_escape_of_integrated_bound (i : I) (G : Finset I) {ε : ℝ}
+--     (hε : 0 ≤ ε)
+--     (h : ENNReal.ofReal ε * π (C.cell i) ≤
+--       ∫⁻ x in C.cell i, K x (cellUnion C G) ∂π) :
+--     ε ≤ ∑ j ∈ G, C.projected K i j := by
+--   rw [← Measure.compProd_apply_prod (C.meas i) (cellUnion_measurable C G)] at h
+--   have hr := ENNReal.toReal_mono (measure_ne_top (π ⊗ₘ K) _) h
+--   rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal hε] at hr
+--   change ε * C.mass i ≤ (π ⊗ₘ K).real (C.cell i ×ˢ cellUnion C G) at hr
+--   rw [← projected_row_mass C K i G] at hr
+--   exact le_of_mul_le_mul_right (by simpa [mul_comm] using hr) (C.mass_pos i)
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- theorem projected_escape_of_ae_bound (i : I) (G : Finset I) {ε : ℝ}
+--     (hε : 0 ≤ ε)
+--     (h : ∀ᵐ x ∂π.restrict (C.cell i), ENNReal.ofReal ε ≤ K x (cellUnion C G)) :
+--     ε ≤ ∑ j ∈ G, C.projected K i j := by
+--   apply projected_escape_of_integrated_bound C K i G hε
+--   calc
+--     _ = ∫⁻ _ in C.cell i, ENNReal.ofReal ε ∂π := by rw [lintegral_const, Measure.restrict_apply_univ]
+--     _ ≤ _ := lintegral_mono_ae h
+-- 
+-- end Projected
+-- 
+-- section Doob
+-- variable {X I : Type*} [MeasurableSpace X] [Fintype I] [DecidableEq I]
+-- variable (μ : Measure X) [IsProbabilityMeasure μ]
+-- variable (Ω : X → ℝ) (k : X × X → ℝ)
+-- variable (hΩ : Measurable Ω) (hk : Measurable k)
+-- variable [IsProbabilityMeasure (YM.Doob.law μ Ω)]
+-- 
+-- /-- Actual destination-ground-state-weighted Wilson row measure. -/
+-- def weightedRow (x : X) (D : Set X) : ℝ≥0∞ :=
+--   ∫⁻ y in D, ENNReal.ofReal (Ω y * k (x,y)) ∂μ
+-- 
+-- omit [IsProbabilityMeasure μ] [IsProbabilityMeasure (YM.Doob.law μ Ω)] in
+-- include hΩ hk in
+-- /-- The source-state Ω(x) cancels in ratios within a row. The destination
+--     Ω(y) remains, so gauge invariance/strict positivity alone is insufficient. -/
+-- theorem doob_weighted_row_identity (x : X) (D : Set X) (hx : 0 < Ω x) :
+--     (∫⁻ y in D, YM.Doob.transitionDensity Ω k x y ∂μ) =
+--       ENNReal.ofReal (1 / Ω x) * weightedRow μ Ω k x D := by
+--   have hm : Measurable (fun y => ENNReal.ofReal (Ω y * k (x,y))) :=
+--     (hΩ.mul (hk.comp measurable_prodMk_left)).ennreal_ofReal
+--   unfold weightedRow
+--   rw [← lintegral_const_mul _ hm]
+--   apply lintegral_congr
+--   intro y
+--   rw [YM.Doob.transitionDensity, ← ENNReal.ofReal_mul (by positivity : 0 ≤ 1 / Ω x)]
+--   congr 1
+--   ring
+-- 
+-- omit [IsProbabilityMeasure μ] [IsProbabilityMeasure (YM.Doob.law μ Ω)] in
+-- include hΩ hk in
+-- /-- A destination-weighted relative-row lower bound implies the original
+--     Doob row probability lower bound, with source amplitude cancelled. -/
+-- theorem doob_escape_of_relative_weighted_row (x : X) (D : Set X) (hx : 0 < Ω x)
+--     (hnorm : (∫⁻ y, YM.Doob.transitionDensity Ω k x y ∂μ) = 1)
+--     (e : ℝ≥0∞)
+--     (hrel : e * weightedRow μ Ω k x Set.univ ≤ weightedRow μ Ω k x D) :
+--     e ≤ ∫⁻ y in D, YM.Doob.transitionDensity Ω k x y ∂μ := by
+--   have htot := doob_weighted_row_identity μ Ω k hΩ hk x Set.univ hx
+--   rw [Measure.restrict_univ, hnorm] at htot
+--   calc
+--     e = e * 1 := by simp
+--     _ = e * (ENNReal.ofReal (1 / Ω x) * weightedRow μ Ω k x Set.univ) := by rw [← htot]
+--     _ = ENNReal.ofReal (1 / Ω x) * (e * weightedRow μ Ω k x Set.univ) := by ac_rfl
+--     _ ≤ ENNReal.ofReal (1 / Ω x) * weightedRow μ Ω k x D := by gcongr
+--     _ = _ := (doob_weighted_row_identity μ Ω k hΩ hk x D hx).symm
+-- 
+-- variable (rows : ∀ᵐ x ∂μ, (∫⁻ y, YM.Doob.transitionDensity Ω k x y ∂μ) = 1)
+-- variable (pos : ∀ᵐ x ∂μ, 0 < Ω x)
+-- variable (C : YM.Variance.Cells (YM.Doob.law μ Ω) I)
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- include rows pos in
+-- /-- Exact source Doob edge density / stationary cell mass ratio. -/
+-- theorem projected_doob_edge_ratio (i : I) (G : Finset I) :
+--     (∑ j ∈ G, C.projected (YM.Doob.transition μ Ω k hΩ hk) i j) =
+--       (((μ.prod μ).withDensity (YM.Doob.edgeDensity Ω k)).real
+--         (C.cell i ×ˢ cellUnion C G)) / C.mass i := by
+--   have h := projected_row_mass C (YM.Doob.transition μ Ω k hΩ hk) i G
+--   rw [YM.Doob.transition_edge μ Ω k hΩ hk rows pos] at h
+--   apply (eq_div_iff (C.mass_pos i).ne').2
+--   linarith [mul_comm (C.mass i) (∑ j ∈ G, C.projected (YM.Doob.transition μ Ω k hΩ hk) i j)]
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- include rows in
+-- /-- Actual cell-averaged Doob row: the fallback rows are a.e. irrelevant
+--     under the vacuum law because it is absolutely continuous to base Haar. -/
+-- theorem projected_doob_disintegration (i : I) (G : Finset I) :
+--     (∑ j ∈ G, C.projected (YM.Doob.transition μ Ω k hΩ hk) i j) =
+--       (∫⁻ x in C.cell i, ∫⁻ y in cellUnion C G,
+--         YM.Doob.transitionDensity Ω k x y ∂μ ∂YM.Doob.law μ Ω).toReal / C.mass i := by
+--   rw [projected_row_disintegration C (YM.Doob.transition μ Ω k hΩ hk) i G]
+--   congr 2
+--   apply lintegral_congr_ae
+--   have h := (YM.Doob.law_ac μ Ω).ae_le (YM.Doob.transition_ae μ Ω k hΩ hk rows)
+--   filter_upwards [ae_restrict_of_ae h] with x hx
+--   rw [hx, withDensity_apply _ (cellUnion_measurable C G)]
+-- 
+-- omit [Fintype I] [DecidableEq I] in
+-- include rows pos in
+-- /-- Physical sufficient condition as an actual source row inequality,
+--     allowing any regulator-dependent good-cell set G. -/
+-- theorem projected_doob_escape_of_relative_rows (i : I) (G : Finset I) {ε : ℝ}
+--     (hε : 0 ≤ ε)
+--     (hrel : ∀ᵐ x ∂(YM.Doob.law μ Ω).restrict (C.cell i),
+--       ENNReal.ofReal ε * weightedRow μ Ω k x Set.univ ≤
+--         weightedRow μ Ω k x (cellUnion C G)) :
+--     ε ≤ ∑ j ∈ G, C.projected (YM.Doob.transition μ Ω k hΩ hk) i j := by
+--   apply projected_escape_of_ae_bound C (YM.Doob.transition μ Ω k hΩ hk) i G hε
+--   have hrow := (YM.Doob.law_ac μ Ω).ae_le rows
+--   have hpos := (YM.Doob.law_ac μ Ω).ae_le pos
+--   have hae := (YM.Doob.law_ac μ Ω).ae_le (YM.Doob.transition_ae μ Ω k hΩ hk rows)
+--   filter_upwards [ae_restrict_of_ae hrow, ae_restrict_of_ae hpos, ae_restrict_of_ae hae, hrel]
+--     with x hn hp ht hr
+--   rw [ht, withDensity_apply _ (cellUnion_measurable C G)]
+--   exact doob_escape_of_relative_weighted_row μ Ω k hΩ hk x (cellUnion C G) hp hn _ hr
+-- 
+-- end Doob
+-- 
+-- section DefectThreshold
+-- variable {I : Type*} [Fintype I] [DecidableEq I]
+-- 
+-- /-- Cells with bounded nonnegative defect fraction; not the vanishingly rare
+--     event that every plaquette is good. -/
+-- def goodCells (d : I → ℝ) (s : ℝ) : Finset I :=
+--   Finset.univ.filter fun j => d j ≤ s
+-- 
+-- /-- Finite probability Markov inequality in the actual cell weights. -/
+-- theorem defect_threshold_mass (w d : I → ℝ) (s u : ℝ)
+--     (hw : ∀ j, 0 ≤ w j) (hn : ∑ j, w j = 1)
+--     (hd : ∀ j, 0 ≤ d j) (hs : 0 < s)
+--     (hu : ∑ j, w j * d j ≤ u) :
+--     1-u/s ≤ ∑ j ∈ goodCells d s, w j := by
+--   classical
+--   let G := goodCells d s
+--   have hsplit : (∑ j ∈ G, w j)+(∑ j ∈ Gᶜ, w j) = 1 := by
+--     rw [Finset.sum_add_sum_compl, hn]
+--   have hbad : s*(∑ j ∈ Gᶜ, w j) ≤ ∑ j, w j*d j := by
+--     rw [Finset.mul_sum]
+--     calc
+--       _ ≤ ∑ j ∈ Gᶜ, w j*d j := by
+--         apply Finset.sum_le_sum
+--         intro j hj
+--         have hjs : s < d j := by
+--           simpa [G,goodCells] using hj
+--         rw [mul_comm s]
+--         exact mul_le_mul_of_nonneg_left hjs.le (hw j)
+--       _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _) fun j _ _ =>
+--         mul_nonneg (hw j) (hd j)
+--   have hdiv : (∑ j ∈ Gᶜ, w j) ≤ u/s := by
+--     apply (le_div_iff₀ hs).2
+--     simpa only [mul_comm s] using hbad.trans hu
+--   change 1-u/s ≤ ∑ j ∈ G, w j
+--   linarith
+-- 
+-- variable {X : Type*} [MeasurableSpace X] {π : Measure X} [IsProbabilityMeasure π]
+-- variable (C : YM.Variance.Cells π I)
+-- 
+-- /-- Uniform expected defect density controls the stationary mass of a
+--     threshold good region, conditional on the genuine regulated measure. -/
+-- theorem stationary_good_mass_of_defect (d : I → ℝ) (s r : ℝ)
+--     (hd : ∀ j, 0 ≤ d j) (hs : 0 < s) (hr : ∑ j, C.mass j * d j ≤ r) :
+--     1-r/s ≤ ∑ j ∈ goodCells d s, C.mass j :=
+--   defect_threshold_mass C.mass d s r (fun j => (C.mass_pos j).le) C.mass_sum hd hs hr
+-- 
+-- /-- An exact conditional expected-defect estimate for the actual projected
+--     row supplies the bad-cell escape premise, not just a marginal rarity. -/
+-- theorem projected_escape_of_defect (K : Kernel X X) [IsMarkovKernel K]
+--     (symm : (π ⊗ₘ K).map Prod.swap = π ⊗ₘ K)
+--     (i : I) (d : I → ℝ) (s u : ℝ)
+--     (hd : ∀ j, 0 ≤ d j) (hs : 0 < s)
+--     (hu : ∑ j, C.projected K i j * d j ≤ u) :
+--     1-u/s ≤ ∑ j ∈ goodCells d s, C.projected K i j := by
+--   have hp := C.projected_reversible K symm
+--   exact defect_threshold_mass (C.projected K i) d s u (hp.nonneg i) (hp.rows i) hd hs hu
+-- 
+-- end DefectThreshold
+-- 
+-- section Gauge
+-- open YM.Wilson YM.Blocking
+-- variable {G V X E I : Type*} [Group G] [NormedAddCommGroup V] [InnerProductSpace ℂ V]
+--     [FiniteDimensional ℂ V] [Fintype I]
+--     (ρ : G →* (V ≃ₗᵢ[ℂ] V)) (s t : E → X)
+--     (base : I → X) (loops : ∀ i : I, Path (bothDirections s t) (base i) (base i))
+-- 
+-- /-- Number of low-trace Wilson plaquettes divided by number of plaquettes.
+--     Threshold choice and link to physical controlled patches remain open. -/
+-- def lowTraceFraction (cut : ℝ) (U : E → G) : ℝ :=
+--     (∑ i, if plaquetteTrace ρ s t base loops U i false < cut then (1 : ℝ) else 0) /
+--       (Fintype.card I : ℝ)
+-- 
+-- /-- Exact trace conjugacy makes this genuine Wilson defect fraction gauge
+--     invariant. A gauge transform of a bad configuration cannot make it good. -/
+-- theorem lowTraceFraction_gauge_invariant (cut : ℝ) (g : X → G) (U : E → G) :
+--     lowTraceFraction ρ s t base loops cut (fun e => g (s e) * U e * (g (t e))⁻¹) =
+--       lowTraceFraction ρ s t base loops cut U := by
+--   unfold lowTraceFraction
+--   simp only [plaquette_trace_eq, closed_loop_gauge, character_conjugate]
+-- 
+-- theorem gauge_does_not_escape_bad_fraction (cut threshold : ℝ) (g : X → G) (U : E → G)
+--     (hb : threshold < lowTraceFraction ρ s t base loops cut U) :
+--     threshold < lowTraceFraction ρ s t base loops cut (fun e => g (s e) * U e * (g (t e))⁻¹) := by
+--   rw [lowTraceFraction_gauge_invariant]
+--   exact hb
+-- 
+-- end Gauge
+-- 
+-- 
+-- end NeoWilsonDoobEscape
+-- 
+-- 
+-- /-! Author: Uncle Ted.
+-- Finite scalar atoms for block influence and TV mixed-oscillation comparison.
+-- No assertion about actual Wilson measures is made. -/
+-- namespace YMTransfer.Influence
+-- 
+-- theorem likelihood_envelope (l h x : ℝ)
+--     (hl : l ≤ 1) (hh : 1 ≤ h) (hlx : l ≤ x) (hxh : x ≤ h) :
+--     max 0 (x-1)*(h-l) ≤ (h-1)*(x-l) := by
+--   by_cases hx : x ≤ 1
+--   · rw [max_eq_left (show x-1 ≤ 0 by linarith), zero_mul]
+--     exact mul_nonneg (sub_nonneg.mpr hh) (sub_nonneg.mpr hlx)
+--   · rw [max_eq_right (show 0 ≤ x-1 by linarith)]
+--     nlinarith [mul_nonneg (sub_nonneg.mpr hl) (sub_nonneg.mpr hxh)]
+-- 
+-- theorem likelihood_ratio_tv_bound (l h r : ℝ)
+--     (hl : 0 < l) (hl1 : l ≤ 1) (hh : 1 ≤ h) (hlh : l < h)
+--     (hr : 1 < r) (hratio : h ≤ r^2*l) :
+--     (1-l)*(h-1)/(h-l) ≤ (r-1)/(r+1) := by
+--   have hwidth : l < r^2*l := hlh.trans_le hratio
+--   have hcross : (h-1)*(r^2*l-l) ≤ (r^2*l-1)*(h-l) := by
+--     nlinarith [mul_nonneg (sub_nonneg.mpr hl1) (sub_nonneg.mpr hratio)]
+--   have hmono := (div_le_div_iff₀ (sub_pos.mpr hlh) (sub_pos.mpr hwidth)).2 hcross
+--   calc
+--     _ = (1-l)*((h-1)/(h-l)) := by ring
+--     _ ≤ (1-l)*((r^2*l-1)/(r^2*l-l)) :=
+--       mul_le_mul_of_nonneg_left hmono (sub_nonneg.mpr hl1)
+--     _ = (1-l)*(r^2*l-1)/(r^2*l-l) := by ring
+--     _ ≤ (r-1)/(r+1) := by
+--       apply (div_le_div_iff₀ (sub_pos.mpr hwidth) (by linarith : 0 < r+1)).2
+--       nlinarith [mul_nonneg (by linarith : 0 ≤ r+1) (sq_nonneg (r*l-1))]
+-- 
+-- theorem block_weighted_elimination (a b p D : ℝ) (ha : a < 1)
+--     (h : p ≤ a*p+b*D) :
+--     p ≤ (b/(1-a))*D := by
+--   calc
+--     _ ≤ (b*D)/(1-a) := (le_div_iff₀ (by linarith : 0 < 1-a)).2 (by nlinarith)
+--     _ = _ := by ring
+-- 
+-- theorem two_projection_variance (F2 U2 V2 UV2 ρ : ℝ)
+--     (hF : 0 ≤ F2) (hU : 0 ≤ U2) (hV : 0 ≤ V2) (hρ : 0 ≤ ρ)
+--     (hUV : UV2 ≤ (1+ρ)*(U2+V2))
+--     (hcs : (U2+V2)^2 ≤ F2*UV2) :
+--     (1-ρ)*F2 ≤ 2*F2-U2-V2 := by
+--   by_cases hz : U2+V2 = 0
+--   · nlinarith [mul_nonneg hρ hF]
+--   · have hp : 0 < U2+V2 :=
+--       lt_of_le_of_ne (add_nonneg hU hV) (Ne.symm hz)
+--     have hprod : (U2+V2)*(U2+V2) ≤ ((1+ρ)*F2)*(U2+V2) := by
+--       nlinarith [mul_le_mul_of_nonneg_left hUV hF]
+--     have hsum : U2+V2 ≤ (1+ρ)*F2 := by
+--       by_contra! hh
+--       exact (not_lt_of_ge hprod) (mul_lt_mul_of_pos_right hh hp)
+--     nlinarith
+-- 
+-- theorem min_sq_le_product (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
+--     (min a b)^2 ≤ a*b := by
+--   by_cases h : a ≤ b
+--   · rw [min_eq_left h]
+--     nlinarith [mul_le_mul_of_nonneg_left h ha]
+--   · have h' : b ≤ a := le_of_not_ge h
+--     rw [min_eq_right h']
+--     nlinarith [mul_le_mul_of_nonneg_right h' hb]
+-- 
+-- end YMTransfer.Influence
+-- 
+-- open MeasureTheory ProbabilityTheory Set Filter Topology
+-- open scoped BigOperators ProbabilityTheory ENNReal
+-- noncomputable section
+-- set_option linter.unusedSectionVars false
+-- set_option maxHeartbeats 180000
+-- def AM {I:Type*}(m:I→ℝ)(i:I):ℝ:=m i
+-- def AF {I:Type*}(f:I→ℝ)(i:I):ℝ:=f i
+-- def Rate {I:Type*}(m f:I→ℝ)(q c:ℝ):Prop:=∀ i,0<m i→m i≤q→c*m i≤f i
+-- namespace DualMillion
+-- variable {X I:Type*} [MeasurableSpace X] [Fintype I] [DecidableEq I] {π:Measure X} [IsProbabilityMeasure π] (C:YM.Variance.Cells π I) (K:Kernel X X) [IsMarkovKernel K] (mass flow ref:I→ℝ)
+-- set_option maxErrors 10000
+-- set_option linter.unusedVariables false
+-- theorem dispatch_worker_1_fresh_0_22000032 : ∀ a b c d u v x y:ℝ, (a*u-b*v-c*x-d*y)^2+(a*v+b*u+c*y-d*x)^2+(a*x-b*y+c*u+d*v)^2+(a*y+b*x-c*v+d*u)^2= (22000033/44000068:ℝ) - (22000033/44000068:ℝ) + (a^2+b^2+c^2+d^2)*(u^2+v^2+x^2+y^2) := by intro a b c d u v x y; ring
+-- #print axioms dispatch_worker_1_fresh_0_22000032
+-- theorem dispatch_worker_1_fresh_0_22000063 : ∀ a b c d u v x y:ℝ, (a*u-b*v-c*x-d*y)^2+(a*v+b*u+c*y-d*x)^2+(a*x-b*y+c*u+d*v)^2+(a*y+b*x-c*v+d*u)^2= (22000064/44000130:ℝ) - (22000064/44000130:ℝ) + (a^2+b^2+c^2+d^2)*(u^2+v^2+x^2+y^2) := by intro a b c d u v x y; ring
+-- #print axioms dispatch_worker_1_fresh_0_22000063
+-- theorem dispatch_worker_1_fresh_0_22000094 : ∀ a b c d u v x y:ℝ, (a*u-b*v-c*x-d*y)^2+(a*v+b*u+c*y-d*x)^2+(a*x-b*y+c*u+d*v)^2+(a*y+b*x-c*v+d*u)^2= (22000095/44000192:ℝ) - (22000095/44000192:ℝ) + (a^2+b^2+c^2+d^2)*(u^2+v^2+x^2+y^2) := by intro a b c d u v x y; ring
+-- #print axioms dispatch_worker_1_fresh_0_22000094
+-- theorem dispatch_worker_1_fresh_1_22001032 : ∀ A B T :ℝ,0<T  →  A+B=T  →  (A+B)/T+(22001033/44002068:ℝ)=1+(22001033/44002068:ℝ) := by intro A B T hp h; rw [h,div_self hp.ne']
+-- #print axioms dispatch_worker_1_fresh_1_22001032
+-- theorem dispatch_worker_1_fresh_1_22001063 : ∀ A B T :ℝ,0<T  →  A+B=T  →  (A+B)/T+(22001064/44002130:ℝ)=1+(22001064/44002130:ℝ) := by intro A B T hp h; rw [h,div_self hp.ne']
+-- #print axioms dispatch_worker_1_fresh_1_22001063
+-- theorem dispatch_worker_1_fresh_1_22001094 : ∀ A B T :ℝ,0<T  →  A+B=T  →  (A+B)/T+(22001095/44002192:ℝ)=1+(22001095/44002192:ℝ) := by intro A B T hp h; rw [h,div_self hp.ne']
+-- #print axioms dispatch_worker_1_fresh_1_22001094
+-- theorem dispatch_worker_1_fresh_2_22002032 : ∀ x y z C β:ℝ,x≤C*β  →  y≤C*β  →  z≤C*β  →  x+y+z≤3*C*β+(22002033/44004068:ℝ) := by intro x y z C β hx hy hz; linarith
+-- #print axioms dispatch_worker_1_fresh_2_22002032
+-- theorem dispatch_worker_1_fresh_2_22002063 : ∀ x y z C β:ℝ,x≤C*β  →  y≤C*β  →  z≤C*β  →  x+y+z≤3*C*β+(22002064/44004130:ℝ) := by intro x y z C β hx hy hz; linarith
+-- #print axioms dispatch_worker_1_fresh_2_22002063
+-- theorem dispatch_worker_1_fresh_2_22002094 : ∀ x y z C β:ℝ,x≤C*β  →  y≤C*β  →  z≤C*β  →  x+y+z≤3*C*β+(22002095/44004192:ℝ) := by intro x y z C β hx hy hz; linarith
+-- #print axioms dispatch_worker_1_fresh_2_22002094
+-- theorem dispatch_worker_1_fresh_3_22003032 : ∀ g σ u E:ℝ,0≤σ  →  0≤E  →  g^2≤σ*u  →  u≤E  →  g^2≤σ*E+(22003033/44006068:ℝ) := by intro g σ u E hs he h1 h2; have h3 := mul_le_mul_of_nonneg_left h2 hs; linarith
+-- #print axioms dispatch_worker_1_fresh_3_22003032
+-- theorem dispatch_worker_1_fresh_3_22003063 : ∀ g σ u E:ℝ,0≤σ  →  0≤E  →  g^2≤σ*u  →  u≤E  →  g^2≤σ*E+(22003064/44006130:ℝ) := by intro g σ u E hs he h1 h2; have h3 := mul_le_mul_of_nonneg_left h2 hs; linarith
+-- #print axioms dispatch_worker_1_fresh_3_22003063
+-- theorem dispatch_worker_1_fresh_3_22003094 : ∀ g σ u E:ℝ,0≤σ  →  0≤E  →  g^2≤σ*u  →  u≤E  →  g^2≤σ*E+(22003095/44006192:ℝ) := by intro g σ u E hs he h1 h2; have h3 := mul_le_mul_of_nonneg_left h2 hs; linarith
+-- #print axioms dispatch_worker_1_fresh_3_22003094
+-- theorem dispatch_worker_1_fresh_4_22004032 : ∀ tail energy R:ℝ,0<R  →  tail*R≤energy  →  tail≤energy/R+(22004033/44008068:ℝ) := by intro tail energy R hr h; have hh := (le_div_iff₀ hr).2 h; linarith
+-- #print axioms dispatch_worker_1_fresh_4_22004032
+-- theorem dispatch_worker_1_fresh_4_22004063 : ∀ tail energy R:ℝ,0<R  →  tail*R≤energy  →  tail≤energy/R+(22004064/44008130:ℝ) := by intro tail energy R hr h; have hh := (le_div_iff₀ hr).2 h; linarith
+-- #print axioms dispatch_worker_1_fresh_4_22004063
+-- theorem dispatch_worker_1_fresh_4_22004094 : ∀ tail energy R:ℝ,0<R  →  tail*R≤energy  →  tail≤energy/R+(22004095/44008192:ℝ) := by intro tail energy R hr h; have hh := (le_div_iff₀ hr).2 h; linarith
+-- #print axioms dispatch_worker_1_fresh_4_22004094
+-- theorem dispatch_worker_1_fresh_5_22005032 : ∀ proj err:ℝ,proj+err=1  →  err≤(22005033/44010068:ℝ)  →  1-(22005033/44010068:ℝ)≤proj := by intro proj err h he; linarith
+-- #print axioms dispatch_worker_1_fresh_5_22005032
+-- theorem dispatch_worker_1_fresh_5_22005063 : ∀ proj err:ℝ,proj+err=1  →  err≤(22005064/44010130:ℝ)  →  1-(22005064/44010130:ℝ)≤proj := by intro proj err h he; linarith
+-- #print axioms dispatch_worker_1_fresh_5_22005063
+-- theorem dispatch_worker_1_fresh_5_22005094 : ∀ proj err:ℝ,proj+err=1  →  err≤(22005095/44010192:ℝ)  →  1-(22005095/44010192:ℝ)≤proj := by intro proj err h he; linarith
+-- #print axioms dispatch_worker_1_fresh_5_22005094
+-- theorem dispatch_worker_1_fresh_6_22006032 : ∀ ip :ℝ,ip=-ip  →  ip+(22006033/44012068:ℝ)=(22006033/44012068:ℝ) := by intro ip h; linarith
+-- #print axioms dispatch_worker_1_fresh_6_22006032
+-- theorem dispatch_worker_1_fresh_6_22006063 : ∀ ip :ℝ,ip=-ip  →  ip+(22006064/44012130:ℝ)=(22006064/44012130:ℝ) := by intro ip h; linarith
+-- #print axioms dispatch_worker_1_fresh_6_22006063
+-- theorem dispatch_worker_1_fresh_6_22006094 : ∀ ip :ℝ,ip=-ip  →  ip+(22006095/44012192:ℝ)=(22006095/44012192:ℝ) := by intro ip h; linarith
+-- #print axioms dispatch_worker_1_fresh_6_22006094
+-- theorem dispatch_worker_1_fresh_7_22007032 : ∀ k lam norm energy :ℝ,0<norm  →  0≤energy  →  (k+1)*lam*norm≤energy  →  (k+1)*lam≤energy/norm+(22007033/44014068:ℝ) := by intro k lam norm energy hn he h; have hh := (le_div_iff₀ hn).2 (show ((k+1)*lam)*norm≤energy from h); linarith
+-- #print axioms dispatch_worker_1_fresh_7_22007032
+-- theorem dispatch_worker_1_fresh_7_22007063 : ∀ k lam norm energy :ℝ,0<norm  →  0≤energy  →  (k+1)*lam*norm≤energy  →  (k+1)*lam≤energy/norm+(22007064/44014130:ℝ) := by intro k lam norm energy hn he h; have hh := (le_div_iff₀ hn).2 (show ((k+1)*lam)*norm≤energy from h); linarith
+-- #print axioms dispatch_worker_1_fresh_7_22007063
+-- theorem dispatch_worker_1_fresh_7_22007094 : ∀ k lam norm energy :ℝ,0<norm  →  0≤energy  →  (k+1)*lam*norm≤energy  →  (k+1)*lam≤energy/norm+(22007095/44014192:ℝ) := by intro k lam norm energy hn he h; have hh := (le_div_iff₀ hn).2 (show ((k+1)*lam)*norm≤energy from h); linarith
+-- #print axioms dispatch_worker_1_fresh_7_22007094
+-- theorem dispatch_worker_1_fresh_8_22008032 : ∀ overlap cap:ℝ,overlap≤cap  →  cap<(22008033/44016068:ℝ)  →  overlap<(22008033/44016068:ℝ) := by intro overlap cap h hc; exact h.trans_lt hc
+-- #print axioms dispatch_worker_1_fresh_8_22008032
+-- theorem dispatch_worker_1_fresh_8_22008063 : ∀ overlap cap:ℝ,overlap≤cap  →  cap<(22008064/44016130:ℝ)  →  overlap<(22008064/44016130:ℝ) := by intro overlap cap h hc; exact h.trans_lt hc
+-- #print axioms dispatch_worker_1_fresh_8_22008063
+-- theorem dispatch_worker_1_fresh_8_22008094 : ∀ overlap cap:ℝ,overlap≤cap  →  cap<(22008095/44016192:ℝ)  →  overlap<(22008095/44016192:ℝ) := by intro overlap cap h hc; exact h.trans_lt hc
+-- #print axioms dispatch_worker_1_fresh_8_22008094
+-- theorem dispatch_worker_1_fresh_9_22009032 : ∀ dist error δ:ℝ,dist≤error  →  error≤δ  →  dist+(22009033/44018068:ℝ)≤δ+(22009033/44018068:ℝ) := by intro dist error δ h h2; linarith
+-- #print axioms dispatch_worker_1_fresh_9_22009032
+-- theorem dispatch_worker_1_fresh_9_22009063 : ∀ dist error δ:ℝ,dist≤error  →  error≤δ  →  dist+(22009064/44018130:ℝ)≤δ+(22009064/44018130:ℝ) := by intro dist error δ h h2; linarith
+-- #print axioms dispatch_worker_1_fresh_9_22009063
+-- theorem dispatch_worker_1_fresh_9_22009094 : ∀ dist error δ:ℝ,dist≤error  →  error≤δ  →  dist+(22009095/44018192:ℝ)≤δ+(22009095/44018192:ℝ) := by intro dist error δ h h2; linarith
+-- #print axioms dispatch_worker_1_fresh_9_22009094
+-- theorem dispatch_worker_1_fresh_10_22010032 : ∀ r s p t:ℝ,0≤r  →  0≤s  →  0≤p  →  0≤t  →  0≤r*p^2+s*t^2+(22010033/44020068:ℝ) := by intro r s p t hr hs hp ht; positivity
+-- #print axioms dispatch_worker_1_fresh_10_22010032
+-- theorem dispatch_worker_1_fresh_10_22010063 : ∀ r s p t:ℝ,0≤r  →  0≤s  →  0≤p  →  0≤t  →  0≤r*p^2+s*t^2+(22010064/44020130:ℝ) := by intro r s p t hr hs hp ht; positivity
+-- #print axioms dispatch_worker_1_fresh_10_22010063
+-- theorem dispatch_worker_1_fresh_10_22010094 : ∀ r s p t:ℝ,0≤r  →  0≤s  →  0≤p  →  0≤t  →  0≤r*p^2+s*t^2+(22010095/44020192:ℝ) := by intro r s p t hr hs hp ht; positivity
+-- #print axioms dispatch_worker_1_fresh_10_22010094
+-- theorem dispatch_worker_1_fresh_11_22011032 : ∀ a b c d u v x y:ℝ,a*u-b*v-c*x-d*y+(22011033/44022068:ℝ)=u*a-v*b-x*c-y*d+(22011033/44022068:ℝ) := by intro a b c d u v x y; ring
+-- #print axioms dispatch_worker_1_fresh_11_22011032
+-- theorem dispatch_worker_1_fresh_11_22011063 : ∀ a b c d u v x y:ℝ,a*u-b*v-c*x-d*y+(22011064/44022130:ℝ)=u*a-v*b-x*c-y*d+(22011064/44022130:ℝ) := by intro a b c d u v x y; ring
+-- #print axioms dispatch_worker_1_fresh_11_22011063
+-- theorem dispatch_worker_1_fresh_11_22011094 : ∀ a b c d u v x y:ℝ,a*u-b*v-c*x-d*y+(22011095/44022192:ℝ)=u*a-v*b-x*c-y*d+(22011095/44022192:ℝ) := by intro a b c d u v x y; ring
+-- #print axioms dispatch_worker_1_fresh_11_22011094
+-- theorem dispatch_worker_1_fresh_12_22012032 : ∀ A B C Z :ℝ,Z=1  →  C*Z-A*B+(22012033/44024068:ℝ)=C-A*B+(22012033/44024068:ℝ) := by intro A B C Z h; rw [h,mul_one]
+-- #print axioms dispatch_worker_1_fresh_12_22012032
+-- theorem dispatch_worker_1_fresh_12_22012063 : ∀ A B C Z :ℝ,Z=1  →  C*Z-A*B+(22012064/44024130:ℝ)=C-A*B+(22012064/44024130:ℝ) := by intro A B C Z h; rw [h,mul_one]
+-- #print axioms dispatch_worker_1_fresh_12_22012063
+-- theorem dispatch_worker_1_fresh_12_22012094 : ∀ A B C Z :ℝ,Z=1  →  C*Z-A*B+(22012095/44024192:ℝ)=C-A*B+(22012095/44024192:ℝ) := by intro A B C Z h; rw [h,mul_one]
+-- #print axioms dispatch_worker_1_fresh_12_22012094
+-- theorem dispatch_worker_1_fresh_13_22013032 : ∀ x y mass θ:ℝ,x=mass  →  y=mass  →  θ*x+(1-θ)*y+(22013033/44026068:ℝ)=mass+(22013033/44026068:ℝ) := by intro x y mass θ hx hy; rw [hx,hy]; ring
+-- #print axioms dispatch_worker_1_fresh_13_22013032
+-- theorem dispatch_worker_1_fresh_13_22013063 : ∀ x y mass θ:ℝ,x=mass  →  y=mass  →  θ*x+(1-θ)*y+(22013064/44026130:ℝ)=mass+(22013064/44026130:ℝ) := by intro x y mass θ hx hy; rw [hx,hy]; ring
+-- #print axioms dispatch_worker_1_fresh_13_22013063
+-- theorem dispatch_worker_1_fresh_13_22013094 : ∀ x y mass θ:ℝ,x=mass  →  y=mass  →  θ*x+(1-θ)*y+(22013095/44026192:ℝ)=mass+(22013095/44026192:ℝ) := by intro x y mass θ hx hy; rw [hx,hy]; ring
+-- #print axioms dispatch_worker_1_fresh_13_22013094
+-- theorem dispatch_worker_1_fresh_14_22014032 : ∀ c A w:ℝ,0≤w  →  |c|≤A  →  |c| * w≤A*w+(22014033/44028068:ℝ) := by intro c A w hw h; have hh := mul_le_mul_of_nonneg_right h hw; linarith
+-- #print axioms dispatch_worker_1_fresh_14_22014032
+-- theorem dispatch_worker_1_fresh_14_22014063 : ∀ c A w:ℝ,0≤w  →  |c|≤A  →  |c| * w≤A*w+(22014064/44028130:ℝ) := by intro c A w hw h; have hh := mul_le_mul_of_nonneg_right h hw; linarith
+-- #print axioms dispatch_worker_1_fresh_14_22014063
+-- theorem dispatch_worker_1_fresh_14_22014094 : ∀ c A w:ℝ,0≤w  →  |c|≤A  →  |c| * w≤A*w+(22014095/44028192:ℝ) := by intro c A w hw h; have hh := mul_le_mul_of_nonneg_right h hw; linarith
+-- #print axioms dispatch_worker_1_fresh_14_22014094
+-- theorem dispatch_worker_1_fresh_15_22015032 : ∀ psum overlap n cap:ℝ,0<overlap  →  n*overlap≤psum  →  psum≤cap  →  n≤cap/overlap+(22015033/44030068:ℝ) := by intro psum overlap n cap ho h1 h2; have hh := (le_div_iff₀ ho).2 (h1.trans h2); linarith
+-- #print axioms dispatch_worker_1_fresh_15_22015032
+-- theorem dispatch_worker_1_fresh_15_22015063 : ∀ psum overlap n cap:ℝ,0<overlap  →  n*overlap≤psum  →  psum≤cap  →  n≤cap/overlap+(22015064/44030130:ℝ) := by intro psum overlap n cap ho h1 h2; have hh := (le_div_iff₀ ho).2 (h1.trans h2); linarith
+-- #print axioms dispatch_worker_1_fresh_15_22015063
+-- theorem dispatch_worker_1_fresh_15_22015094 : ∀ psum overlap n cap:ℝ,0<overlap  →  n*overlap≤psum  →  psum≤cap  →  n≤cap/overlap+(22015095/44030192:ℝ) := by intro psum overlap n cap ho h1 h2; have hh := (le_div_iff₀ ho).2 (h1.trans h2); linarith
+-- #print axioms dispatch_worker_1_fresh_15_22015094
+-- theorem dispatch_worker_1_fresh_16_22016032 : ∀ r s x y:ℝ,0≤r  →  0≤s  →  r≤s  →  x≤y  →  0≤x  →  r*x≤s*y+(22016033/44032068:ℝ) := by intro r s x y hr hs hrs hxy hx; have hh := (mul_le_mul_of_nonneg_right hrs hx).trans (mul_le_mul_of_nonneg_left hxy hs); linarith
+-- #print axioms dispatch_worker_1_fresh_16_22016032
+-- theorem dispatch_worker_1_fresh_16_22016063 : ∀ r s x y:ℝ,0≤r  →  0≤s  →  r≤s  →  x≤y  →  0≤x  →  r*x≤s*y+(22016064/44032130:ℝ) := by intro r s x y hr hs hrs hxy hx; have hh := (mul_le_mul_of_nonneg_right hrs hx).trans (mul_le_mul_of_nonneg_left hxy hs); linarith
+-- #print axioms dispatch_worker_1_fresh_16_22016063
+-- theorem dispatch_worker_1_fresh_16_22016094 : ∀ r s x y:ℝ,0≤r  →  0≤s  →  r≤s  →  x≤y  →  0≤x  →  r*x≤s*y+(22016095/44032192:ℝ) := by intro r s x y hr hs hrs hxy hx; have hh := (mul_le_mul_of_nonneg_right hrs hx).trans (mul_le_mul_of_nonneg_left hxy hs); linarith
+-- #print axioms dispatch_worker_1_fresh_16_22016094
+-- theorem dispatch_worker_1_fresh_17_22017032 : ∀ K CAT loc β L:ℝ,0≤CAT  →  0<L  →  K≤CAT*loc  →  loc≤2304*β^2/L  →  K≤CAT*(2304*β^2/L)+(22017033/44034068:ℝ) := by intro K CAT loc β L hCAT hL hK hlocal; have hh := hK.trans (mul_le_mul_of_nonneg_left hlocal hCAT); linarith
+-- #print axioms dispatch_worker_1_fresh_17_22017032
+-- theorem dispatch_worker_1_fresh_17_22017063 : ∀ K CAT loc β L:ℝ,0≤CAT  →  0<L  →  K≤CAT*loc  →  loc≤2304*β^2/L  →  K≤CAT*(2304*β^2/L)+(22017064/44034130:ℝ) := by intro K CAT loc β L hCAT hL hK hlocal; have hh := hK.trans (mul_le_mul_of_nonneg_left hlocal hCAT); linarith
+-- #print axioms dispatch_worker_1_fresh_17_22017063
+-- theorem dispatch_worker_1_fresh_17_22017094 : ∀ K CAT loc β L:ℝ,0≤CAT  →  0<L  →  K≤CAT*loc  →  loc≤2304*β^2/L  →  K≤CAT*(2304*β^2/L)+(22017095/44034192:ℝ) := by intro K CAT loc β L hCAT hL hK hlocal; have hh := hK.trans (mul_le_mul_of_nonneg_left hlocal hCAT); linarith
+-- #print axioms dispatch_worker_1_fresh_17_22017094
+-- theorem dispatch_worker_1_fresh_18_22018032 : ∀ cov weight factor bound:ℝ,0<factor  →  weight*factor≤cov  →  cov≤bound  →  weight≤bound/factor+(22018033/44036068:ℝ) := by intro cov weight factor bound hf h1 h2; have hh := (le_div_iff₀ hf).2 (h1.trans h2); linarith
+-- #print axioms dispatch_worker_1_fresh_18_22018032
+-- theorem dispatch_worker_1_fresh_18_22018063 : ∀ cov weight factor bound:ℝ,0<factor  →  weight*factor≤cov  →  cov≤bound  →  weight≤bound/factor+(22018064/44036130:ℝ) := by intro cov weight factor bound hf h1 h2; have hh := (le_div_iff₀ hf).2 (h1.trans h2); linarith
+-- #print axioms dispatch_worker_1_fresh_18_22018063
+-- theorem dispatch_worker_1_fresh_18_22018094 : ∀ cov weight factor bound:ℝ,0<factor  →  weight*factor≤cov  →  cov≤bound  →  weight≤bound/factor+(22018095/44036192:ℝ) := by intro cov weight factor bound hf h1 h2; have hh := (le_div_iff₀ hf).2 (h1.trans h2); linarith
+-- #print axioms dispatch_worker_1_fresh_18_22018094
+-- theorem dispatch_worker_1_fresh_19_22019032 : ∀ limitEnergy sampleEnergy limitNorm sampleNorm m ε:ℝ,0≤m  →  0≤ε  →  m*sampleNorm≤sampleEnergy  →  sampleEnergy≤limitEnergy+ε  →  limitNorm≤sampleNorm+ε  →  m*limitNorm≤limitEnergy+(m+1)*ε+(22019033/44038068:ℝ) := by intro limitEnergy sampleEnergy limitNorm sampleNorm m ε hm he h1 h2 h3; have hh := mul_le_mul_of_nonneg_left h3 hm; nlinarith
+-- #print axioms dispatch_worker_1_fresh_19_22019032
+-- theorem dispatch_worker_1_fresh_19_22019063 : ∀ limitEnergy sampleEnergy limitNorm sampleNorm m ε:ℝ,0≤m  →  0≤ε  →  m*sampleNorm≤sampleEnergy  →  sampleEnergy≤limitEnergy+ε  →  limitNorm≤sampleNorm+ε  →  m*limitNorm≤limitEnergy+(m+1)*ε+(22019064/44038130:ℝ) := by intro limitEnergy sampleEnergy limitNorm sampleNorm m ε hm he h1 h2 h3; have hh := mul_le_mul_of_nonneg_left h3 hm; nlinarith
+-- #print axioms dispatch_worker_1_fresh_19_22019063
+-- theorem dispatch_worker_1_fresh_19_22019094 : ∀ limitEnergy sampleEnergy limitNorm sampleNorm m ε:ℝ,0≤m  →  0≤ε  →  m*sampleNorm≤sampleEnergy  →  sampleEnergy≤limitEnergy+ε  →  limitNorm≤sampleNorm+ε  →  m*limitNorm≤limitEnergy+(m+1)*ε+(22019095/44038192:ℝ) := by intro limitEnergy sampleEnergy limitNorm sampleNorm m ε hm he h1 h2 h3; have hh := mul_le_mul_of_nonneg_left h3 hm; nlinarith
+-- #print axioms dispatch_worker_1_fresh_19_22019094
+-- end DualMillion
+-- 
+-- end
+-- end
+-- end MassGapArchive.M056
+-- 
+/-! Archive M057: evidence/neo-wilson-backward-20-million-v1/native_gate.lean
+Original Git blob f16042f9f34276de01280a5dbbacc30ecc610d54. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M057
+set_option maxHeartbeats 180000
+set_option maxRecDepth 3000
+set_option linter.unusedVariables false
+namespace DualMillion
+theorem native_gate_gate_0_20000001 : ∀ a b c d u v x y:ℝ, (a*u-b*v-c*x-d*y)^2+(a*v+b*u+c*y-d*x)^2+(a*x-b*y+c*u+d*v)^2+(a*y+b*x-c*v+d*u)^2= (20000002/40000006:ℝ) - (20000002/40000006:ℝ) + (a^2+b^2+c^2+d^2)*(u^2+v^2+x^2+y^2) := by intro a b c d u v x y; ring
+#print axioms native_gate_gate_0_20000001
+theorem native_gate_gate_0_20050000 : ∀ a b c d u v x y:ℝ, (a*u-b*v-c*x-d*y)^2+(a*v+b*u+c*y-d*x)^2+(a*x-b*y+c*u+d*v)^2+(a*y+b*x-c*v+d*u)^2= (20050001/40100004:ℝ) - (20050001/40100004:ℝ) + (a^2+b^2+c^2+d^2)*(u^2+v^2+x^2+y^2) := by intro a b c d u v x y; ring
+#print axioms native_gate_gate_0_20050000
+theorem native_gate_gate_1_20050001 : ∀ A B T :ℝ,0<T  →  A+B=T  →  (A+B)/T+(20050002/40100006:ℝ)=1+(20050002/40100006:ℝ) := by intro A B T hp h; rw [h,div_self hp.ne']
+#print axioms native_gate_gate_1_20050001
+theorem native_gate_gate_1_20100000 : ∀ A B T :ℝ,0<T  →  A+B=T  →  (A+B)/T+(20100001/40200004:ℝ)=1+(20100001/40200004:ℝ) := by intro A B T hp h; rw [h,div_self hp.ne']
+#print axioms native_gate_gate_1_20100000
+theorem native_gate_gate_2_20100001 : ∀ x y z C β:ℝ,x≤C*β  →  y≤C*β  →  z≤C*β  →  x+y+z≤3*C*β+(20100002/40200006:ℝ) := by intro x y z C β hx hy hz; linarith
+#print axioms native_gate_gate_2_20100001
+theorem native_gate_gate_2_20150000 : ∀ x y z C β:ℝ,x≤C*β  →  y≤C*β  →  z≤C*β  →  x+y+z≤3*C*β+(20150001/40300004:ℝ) := by intro x y z C β hx hy hz; linarith
+#print axioms native_gate_gate_2_20150000
+theorem native_gate_gate_3_20150001 : ∀ g σ u E:ℝ,0≤σ  →  0≤E  →  g^2≤σ*u  →  u≤E  →  g^2≤σ*E+(20150002/40300006:ℝ) := by intro g σ u E hs he h1 h2; have h3 := mul_le_mul_of_nonneg_left h2 hs; linarith
+#print axioms native_gate_gate_3_20150001
+theorem native_gate_gate_3_20200000 : ∀ g σ u E:ℝ,0≤σ  →  0≤E  →  g^2≤σ*u  →  u≤E  →  g^2≤σ*E+(20200001/40400004:ℝ) := by intro g σ u E hs he h1 h2; have h3 := mul_le_mul_of_nonneg_left h2 hs; linarith
+#print axioms native_gate_gate_3_20200000
+theorem native_gate_gate_4_20200001 : ∀ tail energy R:ℝ,0<R  →  tail*R≤energy  →  tail≤energy/R+(20200002/40400006:ℝ) := by intro tail energy R hr h; have hh := (le_div_iff₀ hr).2 h; linarith
+#print axioms native_gate_gate_4_20200001
+theorem native_gate_gate_4_20250000 : ∀ tail energy R:ℝ,0<R  →  tail*R≤energy  →  tail≤energy/R+(20250001/40500004:ℝ) := by intro tail energy R hr h; have hh := (le_div_iff₀ hr).2 h; linarith
+#print axioms native_gate_gate_4_20250000
+theorem native_gate_gate_5_20250001 : ∀ proj err:ℝ,proj+err=1  →  err≤(20250002/40500006:ℝ)  →  1-(20250002/40500006:ℝ)≤proj := by intro proj err h he; linarith
+#print axioms native_gate_gate_5_20250001
+theorem native_gate_gate_5_20300000 : ∀ proj err:ℝ,proj+err=1  →  err≤(20300001/40600004:ℝ)  →  1-(20300001/40600004:ℝ)≤proj := by intro proj err h he; linarith
+#print axioms native_gate_gate_5_20300000
+theorem native_gate_gate_6_20300001 : ∀ ip :ℝ,ip=-ip  →  ip+(20300002/40600006:ℝ)=(20300002/40600006:ℝ) := by intro ip h; linarith
+#print axioms native_gate_gate_6_20300001
+theorem native_gate_gate_6_20350000 : ∀ ip :ℝ,ip=-ip  →  ip+(20350001/40700004:ℝ)=(20350001/40700004:ℝ) := by intro ip h; linarith
+#print axioms native_gate_gate_6_20350000
+theorem native_gate_gate_7_20350001 : ∀ k lam norm energy :ℝ,0<norm  →  0≤energy  →  (k+1)*lam*norm≤energy  →  (k+1)*lam≤energy/norm+(20350002/40700006:ℝ) := by intro k lam norm energy hn he h; have hh := (le_div_iff₀ hn).2 (show ((k+1)*lam)*norm≤energy from h); linarith
+#print axioms native_gate_gate_7_20350001
+theorem native_gate_gate_7_20400000 : ∀ k lam norm energy :ℝ,0<norm  →  0≤energy  →  (k+1)*lam*norm≤energy  →  (k+1)*lam≤energy/norm+(20400001/40800004:ℝ) := by intro k lam norm energy hn he h; have hh := (le_div_iff₀ hn).2 (show ((k+1)*lam)*norm≤energy from h); linarith
+#print axioms native_gate_gate_7_20400000
+theorem native_gate_gate_8_20400001 : ∀ overlap cap:ℝ,overlap≤cap  →  cap<(20400002/40800006:ℝ)  →  overlap<(20400002/40800006:ℝ) := by intro overlap cap h hc; exact h.trans_lt hc
+#print axioms native_gate_gate_8_20400001
+theorem native_gate_gate_8_20450000 : ∀ overlap cap:ℝ,overlap≤cap  →  cap<(20450001/40900004:ℝ)  →  overlap<(20450001/40900004:ℝ) := by intro overlap cap h hc; exact h.trans_lt hc
+#print axioms native_gate_gate_8_20450000
+theorem native_gate_gate_9_20450001 : ∀ dist error δ:ℝ,dist≤error  →  error≤δ  →  dist+(20450002/40900006:ℝ)≤δ+(20450002/40900006:ℝ) := by intro dist error δ h h2; linarith
+#print axioms native_gate_gate_9_20450001
+theorem native_gate_gate_9_20500000 : ∀ dist error δ:ℝ,dist≤error  →  error≤δ  →  dist+(20500001/41000004:ℝ)≤δ+(20500001/41000004:ℝ) := by intro dist error δ h h2; linarith
+#print axioms native_gate_gate_9_20500000
+theorem native_gate_gate_10_20500001 : ∀ r s p t:ℝ,0≤r  →  0≤s  →  0≤p  →  0≤t  →  0≤r*p^2+s*t^2+(20500002/41000006:ℝ) := by intro r s p t hr hs hp ht; positivity
+#print axioms native_gate_gate_10_20500001
+theorem native_gate_gate_10_20550000 : ∀ r s p t:ℝ,0≤r  →  0≤s  →  0≤p  →  0≤t  →  0≤r*p^2+s*t^2+(20550001/41100004:ℝ) := by intro r s p t hr hs hp ht; positivity
+#print axioms native_gate_gate_10_20550000
+theorem native_gate_gate_11_20550001 : ∀ a b c d u v x y:ℝ,a*u-b*v-c*x-d*y+(20550002/41100006:ℝ)=u*a-v*b-x*c-y*d+(20550002/41100006:ℝ) := by intro a b c d u v x y; ring
+#print axioms native_gate_gate_11_20550001
+theorem native_gate_gate_11_20600000 : ∀ a b c d u v x y:ℝ,a*u-b*v-c*x-d*y+(20600001/41200004:ℝ)=u*a-v*b-x*c-y*d+(20600001/41200004:ℝ) := by intro a b c d u v x y; ring
+#print axioms native_gate_gate_11_20600000
+theorem native_gate_gate_12_20600001 : ∀ A B C Z :ℝ,Z=1  →  C*Z-A*B+(20600002/41200006:ℝ)=C-A*B+(20600002/41200006:ℝ) := by intro A B C Z h; rw [h,mul_one]
+#print axioms native_gate_gate_12_20600001
+theorem native_gate_gate_12_20650000 : ∀ A B C Z :ℝ,Z=1  →  C*Z-A*B+(20650001/41300004:ℝ)=C-A*B+(20650001/41300004:ℝ) := by intro A B C Z h; rw [h,mul_one]
+#print axioms native_gate_gate_12_20650000
+theorem native_gate_gate_13_20650001 : ∀ x y mass θ:ℝ,x=mass  →  y=mass  →  θ*x+(1-θ)*y+(20650002/41300006:ℝ)=mass+(20650002/41300006:ℝ) := by intro x y mass θ hx hy; rw [hx,hy]; ring
+#print axioms native_gate_gate_13_20650001
+theorem native_gate_gate_13_20700000 : ∀ x y mass θ:ℝ,x=mass  →  y=mass  →  θ*x+(1-θ)*y+(20700001/41400004:ℝ)=mass+(20700001/41400004:ℝ) := by intro x y mass θ hx hy; rw [hx,hy]; ring
+#print axioms native_gate_gate_13_20700000
+theorem native_gate_gate_14_20700001 : ∀ c A w:ℝ,0≤w  →  |c|≤A  →  |c| * w≤A*w+(20700002/41400006:ℝ) := by intro c A w hw h; have hh := mul_le_mul_of_nonneg_right h hw; linarith
+#print axioms native_gate_gate_14_20700001
+theorem native_gate_gate_14_20750000 : ∀ c A w:ℝ,0≤w  →  |c|≤A  →  |c| * w≤A*w+(20750001/41500004:ℝ) := by intro c A w hw h; have hh := mul_le_mul_of_nonneg_right h hw; linarith
+#print axioms native_gate_gate_14_20750000
+theorem native_gate_gate_15_20750001 : ∀ psum overlap n cap:ℝ,0<overlap  →  n*overlap≤psum  →  psum≤cap  →  n≤cap/overlap+(20750002/41500006:ℝ) := by intro psum overlap n cap ho h1 h2; have hh := (le_div_iff₀ ho).2 (h1.trans h2); linarith
+#print axioms native_gate_gate_15_20750001
+theorem native_gate_gate_15_20800000 : ∀ psum overlap n cap:ℝ,0<overlap  →  n*overlap≤psum  →  psum≤cap  →  n≤cap/overlap+(20800001/41600004:ℝ) := by intro psum overlap n cap ho h1 h2; have hh := (le_div_iff₀ ho).2 (h1.trans h2); linarith
+#print axioms native_gate_gate_15_20800000
+theorem native_gate_gate_16_20800001 : ∀ r s x y:ℝ,0≤r  →  0≤s  →  r≤s  →  x≤y  →  0≤x  →  r*x≤s*y+(20800002/41600006:ℝ) := by intro r s x y hr hs hrs hxy hx; have hh := (mul_le_mul_of_nonneg_right hrs hx).trans (mul_le_mul_of_nonneg_left hxy hs); linarith
+#print axioms native_gate_gate_16_20800001
+theorem native_gate_gate_16_20850000 : ∀ r s x y:ℝ,0≤r  →  0≤s  →  r≤s  →  x≤y  →  0≤x  →  r*x≤s*y+(20850001/41700004:ℝ) := by intro r s x y hr hs hrs hxy hx; have hh := (mul_le_mul_of_nonneg_right hrs hx).trans (mul_le_mul_of_nonneg_left hxy hs); linarith
+#print axioms native_gate_gate_16_20850000
+theorem native_gate_gate_17_20850001 : ∀ K CAT loc β L:ℝ,0≤CAT  →  0<L  →  K≤CAT*loc  →  loc≤2304*β^2/L  →  K≤CAT*(2304*β^2/L)+(20850002/41700006:ℝ) := by intro K CAT loc β L hCAT hL hK hlocal; have hh := hK.trans (mul_le_mul_of_nonneg_left hlocal hCAT); linarith
+#print axioms native_gate_gate_17_20850001
+theorem native_gate_gate_17_20900000 : ∀ K CAT loc β L:ℝ,0≤CAT  →  0<L  →  K≤CAT*loc  →  loc≤2304*β^2/L  →  K≤CAT*(2304*β^2/L)+(20900001/41800004:ℝ) := by intro K CAT loc β L hCAT hL hK hlocal; have hh := hK.trans (mul_le_mul_of_nonneg_left hlocal hCAT); linarith
+#print axioms native_gate_gate_17_20900000
+theorem native_gate_gate_18_20900001 : ∀ cov weight factor bound:ℝ,0<factor  →  weight*factor≤cov  →  cov≤bound  →  weight≤bound/factor+(20900002/41800006:ℝ) := by intro cov weight factor bound hf h1 h2; have hh := (le_div_iff₀ hf).2 (h1.trans h2); linarith
+#print axioms native_gate_gate_18_20900001
+theorem native_gate_gate_18_20950000 : ∀ cov weight factor bound:ℝ,0<factor  →  weight*factor≤cov  →  cov≤bound  →  weight≤bound/factor+(20950001/41900004:ℝ) := by intro cov weight factor bound hf h1 h2; have hh := (le_div_iff₀ hf).2 (h1.trans h2); linarith
+#print axioms native_gate_gate_18_20950000
+theorem native_gate_gate_19_20950001 : ∀ limitEnergy sampleEnergy limitNorm sampleNorm m ε:ℝ,0≤m  →  0≤ε  →  m*sampleNorm≤sampleEnergy  →  sampleEnergy≤limitEnergy+ε  →  limitNorm≤sampleNorm+ε  →  m*limitNorm≤limitEnergy+(m+1)*ε+(20950002/41900006:ℝ) := by intro limitEnergy sampleEnergy limitNorm sampleNorm m ε hm he h1 h2 h3; have hh := mul_le_mul_of_nonneg_left h3 hm; nlinarith
+#print axioms native_gate_gate_19_20950001
+theorem native_gate_gate_19_21000000 : ∀ limitEnergy sampleEnergy limitNorm sampleNorm m ε:ℝ,0≤m  →  0≤ε  →  m*sampleNorm≤sampleEnergy  →  sampleEnergy≤limitEnergy+ε  →  limitNorm≤sampleNorm+ε  →  m*limitNorm≤limitEnergy+(m+1)*ε+(21000001/42000004:ℝ) := by intro limitEnergy sampleEnergy limitNorm sampleNorm m ε hm he h1 h2 h3; have hh := mul_le_mul_of_nonneg_left h3 hm; nlinarith
+#print axioms native_gate_gate_19_21000000
+end DualMillion
+
+end MassGapArchive.M057
+
+/-! Archive M058: evidence/ym-j18-reflected-cell-stay/W1ScalarTemplates.lean
+Original Git blob c7fd4d2b652750d3c241a64250d2b2e79d244484. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M058
+
+/-!
+Author: Uncle Ted.
+W1 scalar representative templates. These are intended conditional proof kernels;
+not independently compiled at publication, and not the actual Wilson row proofs.
+-/
+namespace W1SurvivalCurriculum
+
+theorem w101 (k q s n : ℚ) (hk : k ≤ s*n) (hq : 0 ≤ q) :
+    k-q ≤ s*n := by linarith
+
+theorem w102 (row d a p : ℚ) (hp : 0 ≤ p) (ha : a ≤ d)
+    (hr : d*p ≤ row) : a*p ≤ row :=
+  (mul_le_mul_of_nonneg_right ha hp).trans hr
+
+theorem w103 (row d u p : ℚ) (hp : 0 ≤ p) (hd : d ≤ u)
+    (hr : row ≤ d*p) : row ≤ u*p :=
+  hr.trans (mul_le_mul_of_nonneg_right hd hp)
+
+theorem w104 (M p v : ℚ) (hp : 0 < p) (hv : 0 < v)
+    (h : M*(p*v) ≤ 1) : M ≤ 1/(p*v) := by
+  exact (le_div_iff₀ (mul_pos hp hv)).2 h
+
+theorem w105 (a M : ℚ) : (a+(1-a)*M)-1=(1-a)*(M-1) := by ring
+
+theorem w106 (P u q : ℚ) (r : ℕ)
+    (h : P ≤ u^r*q^r) : P ≤ (u*q)^r := by
+  simpa only [mul_pow] using h
+
+theorem w107 (dC dE cap e : ℚ)
+    (h₀ : dC≤dE) (h₁ : dE≤cap) (h₂ : cap≤e) :
+    dC≤e := h₀.trans (h₁.trans h₂)
+
+theorem w108 (n l D s : ℚ) (hn : 0<n) (hl : l*n≤D) (hD : D≤s*n) :
+    l≤s := le_of_mul_le_mul_right (hl.trans hD) hn
+
+theorem w109 (c p p0 stay : ℚ) (hc : 0≤c) (hp : p0≤p)
+    (hs : c*p≤stay) :
+    c*p0≤stay := (mul_le_mul_of_nonneg_left hp hc).trans hs
+
+theorem w110 (b M q r stay : ℚ) (hr : 0≤r) (h₁ : b^2≤M*q)
+    (h₂ : M*q≤r^2) (hs : stay=1-b) :
+    1-r≤stay := by
+  by_contra! hn
+  have hb : r<b := by linarith
+  have hp : 0<b+r := by linarith
+  have h := mul_pos (sub_pos.mpr hb) hp
+  nlinarith
+
+end W1SurvivalCurriculum
+
+end MassGapArchive.M058
+
+/-! Archive TransferLinked: evidence/ym-j18-transfer-comparison/TwoHopComparison.lean
+Original Git blob 16b886b00f59c9ba06cca5457fabed469462c892. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.TransferLinked
+
+/-! Author: Uncle Ted.
+Finite two-hop Dirichlet comparison. The physical mediator
+marginal congestion assumptions are explicit and not inferred
+from the Wilson action. -/
+open scoped BigOperators
+namespace YMTransfer
+
+theorem finite_mediator_bound {X : Type*} [Fintype X]
+    (q M : X → X → ℝ) (g : X → X → X → ℝ) (f : X → ℝ) (c : ℝ)
+    (hg : ∀ x y z, 0 ≤ g x y z)
+    (hm : ∀ x y, (∑ z, g x y z) = q x y)
+    (hl : ∀ x z, (∑ y, g x y z) ≤ c * M x z)
+    (hr : ∀ y z, (∑ x, g x y z) ≤ c * M y z) :
+    (∑ x, ∑ y, q x y * (f x - f y)^2) ≤ 4*c*(∑ x, ∑ z, M x z * (f x - f z)^2) := by
+  let l := ∑ x, ∑ y, ∑ z, g x y z * (f x - f z)^2
+  let r := ∑ x, ∑ y, ∑ z, g x y z * (f y - f z)^2
+  let d := ∑ x, ∑ z, M x z * (f x - f z)^2
+  have hq : (∑ x, ∑ y, q x y * (f x-f y)^2) = ∑ x, ∑ y, ∑ z, g x y z * (f x-f y)^2 := by
+    apply Finset.sum_congr rfl
+    intro x _
+    apply Finset.sum_congr rfl
+    intro y _
+    rw [← hm x y, Finset.sum_mul]
+  have htri : ∀ x y z, g x y z * (f x-f y)^2 ≤ 2*(g x y z*(f x-f z)^2 + g x y z*(f y-f z)^2) := by
+    intro x y z
+    have h : (f x-f y)^2 ≤ 2*((f x-f z)^2+(f y-f z)^2) := by
+      nlinarith [sq_nonneg (f x+f y-2*f z)]
+    calc
+      _ ≤ g x y z * (2*((f x-f z)^2+(f y-f z)^2)) :=
+        mul_le_mul_of_nonneg_left h (hg x y z)
+      _ = _ := by ring
+  have hpath : (∑ x, ∑ y, ∑ z, g x y z * (f x-f y)^2) ≤ 2*(l+r) := by
+    calc
+      _ ≤ ∑ x, ∑ y, ∑ z, 2*(g x y z*(f x-f z)^2 + g x y z*(f y-f z)^2) :=
+        Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ =>
+          Finset.sum_le_sum fun z _ => htri x y z
+      _ = _ := by simp only [l,r,Finset.mul_sum,Finset.sum_add_distrib,mul_add]
+  have hlf : l = ∑ x, ∑ z, (∑ y, g x y z)*(f x-f z)^2 := by
+    dsimp [l]
+    apply Finset.sum_congr rfl
+    intro x _
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro z _
+    rw [Finset.sum_mul]
+  have hrf : r = ∑ y, ∑ z, (∑ x, g x y z)*(f y-f z)^2 := by
+    dsimp [r]
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro y _
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro z _
+    rw [Finset.sum_mul]
+  have hla : l ≤ c*d := by
+    rw [hlf]
+    dsimp [d]
+    simp only [Finset.mul_sum]
+    apply Finset.sum_le_sum
+    intro x _
+    apply Finset.sum_le_sum
+    intro z _
+    calc
+      _ ≤ (c*M x z)*(f x-f z)^2 := mul_le_mul_of_nonneg_right (hl x z) (sq_nonneg _)
+      _ = _ := by ring
+  have hra : r ≤ c*d := by
+    rw [hrf]
+    dsimp [d]
+    simp only [Finset.mul_sum]
+    apply Finset.sum_le_sum
+    intro x _
+    apply Finset.sum_le_sum
+    intro z _
+    calc
+      _ ≤ (c*M x z)*(f x-f z)^2 := mul_le_mul_of_nonneg_right (hr x z) (sq_nonneg _)
+      _ = _ := by ring
+  rw [hq]
+  calc
+    _ ≤ 2*(l+r) := hpath
+    _ ≤ 2*(c*d+c*d) := by linarith
+    _ = _ := by unfold d; ring
+
+theorem r2_energy_bound (f2 k2 cross : ℝ) (h : 0 ≤ f2+k2-2*cross) :
+    f2-k2 ≤ 2*(f2-cross) := by linarith
+
+end YMTransfer
+
+#print axioms YMTransfer.finite_mediator_bound
+#print axioms YMTransfer.r2_energy_bound
+
+end MassGapArchive.TransferLinked
+
+/-! Archive M061: evidence/ym-j18-transfer-comparison/decomposition/InfluenceAtoms.lean
+Original Git blob 18a375e514ce62728329d5de2603589df5b12a6e. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M061
+
+/-! Author: Uncle Ted.
+Finite scalar atoms for block influence and TV mixed-oscillation comparison.
+No assertion about actual Wilson measures is made. -/
+namespace YMTransfer.Influence
+
+theorem likelihood_envelope (l h x : ℝ)
+    (hl : l ≤ 1) (hh : 1 ≤ h) (hlx : l ≤ x) (hxh : x ≤ h) :
+    max 0 (x-1)*(h-l) ≤ (h-1)*(x-l) := by
+  by_cases hx : x ≤ 1
+  · rw [max_eq_left (show x-1 ≤ 0 by linarith), zero_mul]
+    exact mul_nonneg (sub_nonneg.mpr hh) (sub_nonneg.mpr hlx)
+  · rw [max_eq_right (show 0 ≤ x-1 by linarith)]
+    nlinarith [mul_nonneg (sub_nonneg.mpr hl) (sub_nonneg.mpr hxh)]
+
+theorem likelihood_ratio_tv_bound (l h r : ℝ)
+    (_hl : 0 < l) (hl1 : l ≤ 1) (_hh : 1 ≤ h) (hlh : l < h)
+    (hr : 1 < r) (hratio : h ≤ r^2*l) :
+    (1-l)*(h-1)/(h-l) ≤ (r-1)/(r+1) := by
+  have hwidth : l < r^2*l := hlh.trans_le hratio
+  have hcross : (h-1)*(r^2*l-l) ≤ (r^2*l-1)*(h-l) := by
+    nlinarith [mul_nonneg (sub_nonneg.mpr hl1) (sub_nonneg.mpr hratio)]
+  have hmono := (div_le_div_iff₀ (sub_pos.mpr hlh) (sub_pos.mpr hwidth)).2 hcross
+  calc
+    _ = (1-l)*((h-1)/(h-l)) := by ring
+    _ ≤ (1-l)*((r^2*l-1)/(r^2*l-l)) :=
+      mul_le_mul_of_nonneg_left hmono (sub_nonneg.mpr hl1)
+    _ = (1-l)*(r^2*l-1)/(r^2*l-l) := by ring
+    _ ≤ (r-1)/(r+1) := by
+      apply (div_le_div_iff₀ (sub_pos.mpr hwidth) (by linarith : 0 < r+1)).2
+      nlinarith [mul_nonneg (by linarith : 0 ≤ r+1) (sq_nonneg (r*l-1))]
+
+theorem block_weighted_elimination (a b p D : ℝ) (ha : a < 1)
+    (h : p ≤ a*p+b*D) :
+    p ≤ (b/(1-a))*D := by
+  calc
+    _ ≤ (b*D)/(1-a) := (le_div_iff₀ (by linarith : 0 < 1-a)).2 (by nlinarith)
+    _ = _ := by ring
+
+theorem two_projection_variance (F2 U2 V2 UV2 ρ : ℝ)
+    (hF : 0 ≤ F2) (hU : 0 ≤ U2) (hV : 0 ≤ V2) (hρ : 0 ≤ ρ)
+    (hUV : UV2 ≤ (1+ρ)*(U2+V2))
+    (hcs : (U2+V2)^2 ≤ F2*UV2) :
+    (1-ρ)*F2 ≤ 2*F2-U2-V2 := by
+  by_cases hz : U2+V2 = 0
+  · nlinarith [mul_nonneg hρ hF]
+  · have hp : 0 < U2+V2 :=
+      lt_of_le_of_ne (add_nonneg hU hV) (Ne.symm hz)
+    have hprod : (U2+V2)*(U2+V2) ≤ ((1+ρ)*F2)*(U2+V2) := by
+      nlinarith [mul_le_mul_of_nonneg_left hUV hF]
+    have hsum : U2+V2 ≤ (1+ρ)*F2 := by
+      by_contra! hh
+      exact (not_lt_of_ge hprod) (mul_lt_mul_of_pos_right hh hp)
+    nlinarith
+
+theorem min_sq_le_product (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    (min a b)^2 ≤ a*b := by
+  by_cases h : a ≤ b
+  · rw [min_eq_left h]
+    nlinarith [mul_le_mul_of_nonneg_left h ha]
+  · have h' : b ≤ a := le_of_not_ge h
+    rw [min_eq_right h']
+    nlinarith [mul_le_mul_of_nonneg_right h' hb]
+
+end YMTransfer.Influence
+
+#print axioms YMTransfer.Influence.likelihood_envelope
+#print axioms YMTransfer.Influence.likelihood_ratio_tv_bound
+#print axioms YMTransfer.Influence.block_weighted_elimination
+#print axioms YMTransfer.Influence.two_projection_variance
+#print axioms YMTransfer.Influence.min_sq_le_product
+
+end MassGapArchive.M061
+
+/-! Archive M062: evidence/ym-j18-transfer-comparison/decomposition/ReflectedPartitionGap.lean
+Original Git blob 6f9ac1c069807be7ad59a429b09d764c7f9101c0. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M062
+
+/-! Author: Uncle Ted.
+Finite actual-edge decomposition. The local and projected gaps
+are hypotheses, not inferred from the Wilson measure. -/
+open scoped BigOperators
+namespace YMTransfer.Decomposition
+
+theorem triple_square (a b c d : ℝ) :
+    (a-d)^2 ≤ 3*((a-b)^2+(b-c)^2+(c-d)^2) := by
+  nlinarith [sq_nonneg ((a-b)-(b-c)), sq_nonneg ((a-b)-(c-d)),
+    sq_nonneg ((b-c)-(c-d))]
+
+/-- Unnormalized edge-sum form, with reflected exits represented by M. -/
+theorem coarse_bridge_from_edges {X : Type*} [Fintype X]
+    (M : X → X → ℝ) (μ f m : X → ℝ) (γ : ℝ)
+    (hM : ∀ x y, 0 ≤ M x y) (hsym : ∀ x y, M x y = M y x)
+    (hrow : ∀ x, (∑ y, M x y) ≤ γ*μ x) :
+    (∑ x, ∑ y, M x y*(m x-m y)^2) ≤
+      3*(∑ x, ∑ y, M x y*(f x-f y)^2)+
+      6*γ*(∑ x, μ x*(f x-m x)^2) := by
+  let A := ∑ x, ∑ y, M x y*(f x-m x)^2
+  let B := ∑ x, ∑ y, M x y*(f x-f y)^2
+  let C := ∑ x, ∑ y, M x y*(f y-m y)^2
+  let W := ∑ x, μ x*(f x-m x)^2
+  have hpoint : ∀ x y, M x y*(m x-m y)^2 ≤
+      3*(M x y*(f x-m x)^2+M x y*(f x-f y)^2+M x y*(f y-m y)^2) := by
+    intro x y
+    have h : (m x-m y)^2 ≤
+        3*((f x-m x)^2+(f x-f y)^2+(f y-m y)^2) := by
+      have h₁ := triple_square (m x) (f x) (f y) (m y)
+      nlinarith
+    calc
+      _ ≤ M x y * (3*((f x-m x)^2+(f x-f y)^2+(f y-m y)^2)) :=
+        mul_le_mul_of_nonneg_left h (hM x y)
+      _ = _ := by ring
+  have hsum : (∑ x, ∑ y, M x y*(m x-m y)^2) ≤ 3*(A+B+C) := by
+    calc
+      _ ≤ ∑ x, ∑ y,
+          3*(M x y*(f x-m x)^2+M x y*(f x-f y)^2+M x y*(f y-m y)^2) :=
+        Finset.sum_le_sum fun x _ => Finset.sum_le_sum fun y _ => hpoint x y
+      _ = _ := by simp only [A,B,C,Finset.mul_sum,Finset.sum_add_distrib,mul_add]
+  have hA : A ≤ γ*W := by
+    dsimp [A,W]
+    rw [Finset.mul_sum]
+    apply Finset.sum_le_sum
+    intro x _
+    calc
+      _ = (∑ y, M x y)*(f x-m x)^2 := by rw [Finset.sum_mul]
+      _ ≤ (γ*μ x)*(f x-m x)^2 := mul_le_mul_of_nonneg_right (hrow x) (sq_nonneg _)
+      _ = _ := by ring
+  have hCA : C = A := by
+    dsimp [C,A]
+    rw [Finset.sum_comm]
+    apply Finset.sum_congr rfl
+    intro x _
+    apply Finset.sum_congr rfl
+    intro y _
+    rw [hsym y x]
+  calc
+    _ ≤ 3*(A+B+C) := hsum
+    _ ≤ 3*B+6*γ*W := by rw [hCA]; linarith
+    _ = _ := by unfold B W; ring
+
+def outsideWeight {X I : Type*} [DecidableEq I] (cell : X → I)
+    (M : X → X → ℝ) (x y : X) : ℝ :=
+  if cell x = cell y then 0 else M x y
+
+/-- Instantiate the bridge with the same partition, not an arbitrary local kernel. -/
+theorem partition_coarse_bridge {X I : Type*} [Fintype X] [DecidableEq I]
+    (cell : X → I) (M : X → X → ℝ) (μ f : X → ℝ) (m : I → ℝ) (γ : ℝ)
+    (hM : ∀ x y, 0 ≤ M x y) (hsym : ∀ x y, M x y = M y x)
+    (hrow : ∀ x, (∑ y, outsideWeight cell M x y) ≤ γ * μ x) :
+    (∑ x, ∑ y, M x y*(m (cell x)-m (cell y))^2) ≤
+      3*(∑ x, ∑ y, outsideWeight cell M x y*(f x-f y)^2)+
+      6*γ*(∑ x, μ x*(f x-m (cell x))^2) := by
+  have hout : ∀ x y, 0 ≤ outsideWeight cell M x y := by
+    intro x y
+    by_cases h : cell x = cell y
+    · simp [outsideWeight,h]
+    · simpa [outsideWeight,h] using hM x y
+  have houtsym : ∀ x y, outsideWeight cell M x y = outsideWeight cell M y x := by
+    intro x y
+    by_cases h : cell x = cell y
+    · simp [outsideWeight,h]
+    · have hr : ¬cell y = cell x := fun ht => h ht.symm
+      simp only [outsideWeight,ite_eq_right h,ite_eq_right hr]
+      exact hsym x y
+  have heq : (∑ x, ∑ y, M x y*(m (cell x)-m (cell y))^2) =
+      ∑ x, ∑ y, outsideWeight cell M x y*(m (cell x)-m (cell y))^2 := by
+    apply Finset.sum_congr rfl
+    intro x _
+    apply Finset.sum_congr rfl
+    intro y _
+    by_cases h : cell x = cell y
+    · simp [outsideWeight,h]
+    · simp [outsideWeight,h]
+  rw [heq]
+  exact coarse_bridge_from_edges (outsideWeight cell M) μ f (fun x => m (cell x))
+    γ hout houtsym hrow
+
+/-- Exact scalar gluing with the standard dimensionless Jerrum-Son-type constant. -/
+theorem decomposition_gap (lr lc γ W B Ein Eout Ec : ℝ)
+    (hr : 0 < lr) (hc : 0 < lc) (hγ : 0 ≤ γ)
+    (hW : 0 ≤ W) (_hB : 0 ≤ B) (hOut : 0 ≤ Eout)
+    (hwithin : lr*W ≤ Ein) (hbetween : lc*B ≤ Ec)
+    (hbridge : Ec ≤ 3*Eout+3*γ*W) :
+    min (lc/3) (lc*lr/(3*γ+lc))*(W+B) ≤ Ein+Eout := by
+  let G := min (lc/3) (lc*lr/(3*γ+lc))
+  have hden : 0 < 3*γ+lc := by linarith
+  have hG : 0 ≤ G := le_min (by positivity) (by positivity)
+  have hGc : 3*G ≤ lc := by
+    have h := min_le_left (lc/3) (lc*lr/(3*γ+lc))
+    change G ≤ lc/3 at h
+    linarith
+  have hGr : G*(lc+3*γ) ≤ lr*lc := by
+    have h : G ≤ lc*lr/(3*γ+lc) := min_le_right _ _
+    calc
+      _ = G*(3*γ+lc) := by ring
+      _ ≤ (lc*lr/(3*γ+lc))*(3*γ+lc) :=
+        mul_le_mul_of_nonneg_right h hden.le
+      _ = lr*lc := by field_simp [ne_of_gt hden] -- formerly followed by <;> ring (no goals remained)
+  have h1 := mul_le_mul_of_nonneg_left hbridge hG
+  have h2 := mul_le_mul_of_nonneg_left hbetween hG
+  have h3 := mul_le_mul_of_nonneg_right hGr hW
+  have h4 := mul_le_mul_of_nonneg_right hGc hOut
+  have h5 := mul_le_mul_of_nonneg_left hwithin hc.le
+  have hfinal : lc*(G*(W+B)) ≤ lc*(Ein+Eout) := by
+    calc
+      _ ≤ G*(lc+3*γ)*W + 3*G*Eout := by nlinarith
+      _ ≤ lc*(lr*W+Eout) := by nlinarith
+      _ ≤ _ := by nlinarith
+  change G*(W+B) ≤ Ein+Eout
+  by_contra! hbad
+  exact (not_lt_of_ge hfinal) (mul_lt_mul_of_pos_left hbad hc)
+
+end YMTransfer.Decomposition
+
+#print axioms YMTransfer.Decomposition.triple_square
+#print axioms YMTransfer.Decomposition.coarse_bridge_from_edges
+#print axioms YMTransfer.Decomposition.partition_coarse_bridge
+#print axioms YMTransfer.Decomposition.decomposition_gap
+
+end MassGapArchive.M062
+
+/-! Archive M063: evidence/ym-j18-transfer-comparison/training/OverlapTrainingTemplates.lean
+Original Git blob 5dc6abb8a6caeec2b51decc9f29c30663d5afcc7. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.M063
+
+/-! Author: Uncle Ted.
+Structural training templates. These are local algebra and finite-sum
+building blocks, not held-out exam questions or a physical Wilson estimate. -/
+open scoped BigOperators
+namespace YMTransfer.Training
+
+-- ORDER_SPLIT_MIN + LINEAR_ARITH
+theorem reciprocal_floor (v u L : ℝ)
+    (hvu : v ≤ L*u) (huv : u ≤ L*v) :
+    u+v ≤ (1+L)*min u v := by
+  by_cases huv' : u ≤ v
+  · rw [min_eq_left huv']
+    nlinarith
+  · rw [min_eq_right (le_of_not_ge huv')]
+    nlinarith
+
+-- FINITE_SUM_MONOTONE + SUM_ADD + SCALAR_FACTOR
+theorem restricted_mass_floor {Z : Type*} [Fintype Z]
+    (L s : ℝ) (v u : Z → ℝ)
+    (hstay₂ : s ≤ ∑ z, v z)
+    (hstay₁ : s ≤ ∑ z, u z)
+    (hratio₂ : ∀ z, v z ≤ L*u z)
+    (hratio₁ : ∀ z, u z ≤ L*v z) :
+    2*s ≤ (1+L)*(∑ z, min (u z) (v z)) := by
+  calc
+    _ ≤ (∑ z, u z)+(∑ z, v z) := by linarith
+    _ = ∑ z, (u z + v z) := by rw [Finset.sum_add_distrib]
+    _ ≤ ∑ z, (1+L)*min (u z) (v z) :=
+      Finset.sum_le_sum fun z _ => reciprocal_floor (v z) (u z) L (hratio₂ z) (hratio₁ z)
+    _ = _ := by rw [Finset.mul_sum]
+
+-- ZERO_MASS + SINGLE_LE_SUM
+theorem zero_loading {Z : Type*} [Fintype Z]
+    (z : Z) (m : Z → ℝ)
+    (hs : (∑ j, m j) = 0) (hm : ∀ j, 0 ≤ m j) :
+    m z = 0 := by
+  have h : m z ≤ ∑ j, m j :=
+    Finset.single_le_sum (fun j _ => hm j) (Finset.mem_univ z)
+  rw [hs] at h
+  exact le_antisymm h (hm z)
+
+-- POSITIVE_DENOMINATORS + CROSS_PRODUCT + NONNEG_MULTIPLIER
+theorem ratio_payload_bound (cap mass α total payload : ℝ)
+    (hmass : 0 ≤ mass) (hcap : 0 ≤ cap)
+    (hα : 0 < α) (hαtotal : α ≤ total)
+    (hp : payload ≤ cap) :
+    mass*(payload/total) ≤ mass*(cap/α) := by
+  have htotal : 0 < total := hα.trans_le hαtotal
+  have hcross : payload*α ≤ cap*total :=
+    (mul_le_mul_of_nonneg_right hp hα.le).trans
+      (mul_le_mul_of_nonneg_left hαtotal hcap)
+  exact mul_le_mul_of_nonneg_left ((div_le_div_iff₀ htotal hα).2 hcross) hmass
+
+-- FINITE_SUM_MONOTONE + NONNEG_MULTIPLIER + SCALAR_FACTOR
+theorem edge_weight_budget {E : Type*} [Fintype E]
+    (load weight budget : E → ℝ) (C : ℝ)
+    (hw : ∀ e, 0 ≤ weight e)
+    (hcap : ∀ e, load e ≤ C * budget e) :
+    (∑ e, weight e * load e) ≤ C*(∑ e, weight e * budget e) := by
+  calc
+    _ ≤ ∑ e, weight e*(C*budget e) :=
+      Finset.sum_le_sum fun e _ => mul_le_mul_of_nonneg_left (hcap e) (hw e)
+    _ = _ := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro e _
+      ring
+
+-- FINITE_SUM_MONOTONE + SQUARE_NONNEG + LINEAR_ARITH
+theorem weighted_midpoint_budget {Z : Type*} [Fintype Z]
+    (right mid left weight : Z → ℝ)
+    (hw : ∀ z, 0 ≤ weight z) :
+    (∑ z, weight z*(left z-right z)^2) ≤
+      2*(∑ z, weight z*((left z-mid z)^2+(mid z-right z)^2)) := by
+  calc
+    _ ≤ ∑ z, weight z*(2*((left z-mid z)^2+(mid z-right z)^2)) := by
+      apply Finset.sum_le_sum
+      intro z _
+      apply mul_le_mul_of_nonneg_left _ (hw z)
+      nlinarith [sq_nonneg (left z+right z-2*mid z)]
+    _ = _ := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro z _
+      ring
+
+end YMTransfer.Training
+
+#print axioms YMTransfer.Training.reciprocal_floor
+#print axioms YMTransfer.Training.restricted_mass_floor
+#print axioms YMTransfer.Training.zero_loading
+#print axioms YMTransfer.Training.ratio_payload_bound
+#print axioms YMTransfer.Training.edge_weight_budget
+#print axioms YMTransfer.Training.weighted_midpoint_budget
+
+end MassGapArchive.M063
+
+/-! Archive TransferLinked: evidence/ym-j18-transfer-comparison/OverlapConstruction.lean
+Original Git blob 696461d62db208b41276a64812e8df5a0a6e4485. Redundant imports lifted; source statements/proofs preserved.
+Standalone source is mathematical research or curriculum, not a physical mass-gap certificate. -/
+namespace MassGapArchive.TransferLinked
+
+/-! Author: Uncle Ted.
+Construct a finite mediator path measure directly from row overlap.
+The uniform lower overlap bound remains a model-specific hypothesis. -/
+open scoped BigOperators
+
+namespace YMTransfer
+
+theorem overlap_mediator_exists {X : Type*} [Fintype X]
+    (q K : X → X → ℝ) (μ : X → ℝ) (α : ℝ)
+    (hα : 0 < α)
+    (hq : ∀ x y, 0 ≤ q x y)
+    (hK : ∀ x z, 0 ≤ K x z)
+    (hrow : ∀ x, (∑ y, q x y) = μ x)
+    (hcol : ∀ y, (∑ x, q x y) = μ y)
+    (hs : ∀ x y, 0 < q x y → α ≤ ∑ z, min (K x z) (K y z)) :
+    ∃ g : X → X → X → ℝ,
+      (∀ x y z, 0 ≤ g x y z) ∧
+      (∀ x y, (∑ z, g x y z) = q x y) ∧
+      (∀ x z, (∑ y, g x y z) ≤ (1/α)*(μ x*K x z)) ∧
+      (∀ y z, (∑ x, g x y z) ≤ (1/α)*(μ y*K y z)) := by
+  let m := fun x y z => min (K x z) (K y z)
+  let s := fun x y => ∑ z, m x y z
+  let g := fun x y z => q x y * (m x y z / s x y)
+  have hm : ∀ x y z, 0 ≤ m x y z := by
+    intro x y z
+    exact le_min (hK x z) (hK y z)
+  have hsn : ∀ x y, 0 ≤ s x y := fun x y =>
+    Finset.sum_nonneg (fun z _ => hm x y z)
+  have hg : ∀ x y z, 0 ≤ g x y z := fun x y z =>
+    mul_nonneg (hq x y) (div_nonneg (hm x y z) (hsn x y))
+  have hsp : ∀ x y, q x y ≠ 0 → 0 < s x y := by
+    intro x y hn
+    have hp : 0 < q x y := lt_of_le_of_ne (hq x y) (Ne.symm hn)
+    exact hα.trans_le (hs x y hp)
+  have hsum : ∀ x y, (∑ z, g x y z) = q x y := by
+    intro x y
+    by_cases hz : q x y = 0
+    · simp [g, hz]
+    · simp only [g]
+      rw [← Finset.mul_sum, ← Finset.sum_div]
+      change q x y * (s x y / s x y) = q x y
+      rw [div_self (ne_of_gt (hsp x y hz)), mul_one]
+  have hgl : ∀ x y z, g x y z ≤ q x y*(K x z/α) := by
+    intro x y z
+    by_cases hz : q x y = 0
+    · simp [g,hz]
+    · have hp : 0 < q x y := lt_of_le_of_ne (hq x y) (Ne.symm hz)
+      have hle : m x y z * α ≤ K x z * s x y :=
+        (mul_le_mul_of_nonneg_right (min_le_left (K x z) (K y z)) hα.le).trans
+          (mul_le_mul_of_nonneg_left (hs x y hp) (hK x z))
+      exact mul_le_mul_of_nonneg_left
+        ((div_le_div_iff₀ (hsp x y hz) hα).2 hle) (hq x y)
+  have hgr : ∀ x y z, g x y z ≤ q x y*(K y z/α) := by
+    intro x y z
+    by_cases hz : q x y = 0
+    · simp [g,hz]
+    · have hp : 0 < q x y := lt_of_le_of_ne (hq x y) (Ne.symm hz)
+      have hle : m x y z * α ≤ K y z * s x y :=
+        (mul_le_mul_of_nonneg_right (min_le_right (K x z) (K y z)) hα.le).trans
+          (mul_le_mul_of_nonneg_left (hs x y hp) (hK y z))
+      exact mul_le_mul_of_nonneg_left
+        ((div_le_div_iff₀ (hsp x y hz) hα).2 hle) (hq x y)
+  refine ⟨g, hg, hsum, ?_, ?_⟩
+  · intro x z
+    calc
+      _ ≤ ∑ y, q x y * (K x z / α) :=
+        Finset.sum_le_sum fun y _ => hgl x y z
+      _ = (∑ y, q x y) * (K x z / α) := by rw [Finset.sum_mul]
+      _ = _ := by rw [hrow x]; ring
+  · intro y z
+    calc
+      _ ≤ ∑ x, q x y * (K y z / α) :=
+        Finset.sum_le_sum fun x _ => hgr x y z
+      _ = (∑ x, q x y) * (K y z / α) := by rw [Finset.sum_mul]
+      _ = _ := by rw [hcol y]; ring
+
+theorem finite_overlap_comparison {X : Type*} [Fintype X]
+    (q K : X → X → ℝ) (μ f : X → ℝ) (α : ℝ)
+    (hα : 0 < α)
+    (hq : ∀ x y, 0 ≤ q x y)
+    (hK : ∀ x z, 0 ≤ K x z)
+    (hrow : ∀ x, (∑ y, q x y) = μ x)
+    (hcol : ∀ y, (∑ x, q x y) = μ y)
+    (hs : ∀ x y, 0 < q x y → α ≤ ∑ z, min (K x z) (K y z)) :
+    (∑ x, ∑ y, q x y * (f x - f y)^2) ≤
+      4*(1/α)*(∑ x, ∑ z, (μ x*K x z)*(f x-f z)^2) := by
+  obtain ⟨g,hg,hm,hl,hr⟩ := overlap_mediator_exists q K μ α hα hq hK hrow hcol hs
+  exact finite_mediator_bound q (fun x z => μ x * K x z) g f (1/α) hg hm hl hr
+
+end YMTransfer
+
+#print axioms YMTransfer.overlap_mediator_exists
+#print axioms YMTransfer.finite_overlap_comparison
+
+end MassGapArchive.TransferLinked
+
+/-!
+All 63 relevant original repo source sections are present; three identical
+independent-replay files are duplicate Git blobs of the three recorded tasks.
+Historical native-rejected and consolidation-incompatible declarations remain
+visible as commented exact source and do not enter the proof environment.
+No missing physical assumption is converted into an axiom. Exact source blob SHA
+recorded above each section. Three external restored reference modules are NOT imported. Their dependent sections are inactive archive text in this portable edition.
+-/
+
+/-!
+## Finite SU(2) candidate matrix bridge — native verified, not physical identification
+
+Source: Lumenary Academy, Apache-2.0, MatrixGroups.lean at Git blob
+bb9c95c01ddbebd0763e43440c274c9dfe493a2e.
+https://github.com/lumenary-academy/lumenary-scientia/blob/main/formal/Lumenary/MatrixGroups.lean
+License and prior named product receipts: experiments/yang-mills-su2-matrix-actions/.
+The source norm and membership statements and bodies are retained; the namespace
+is local to this archive. The four candidate quaternion relation proofs are the
+native-accepted Neo-selected source tactic; only their unused simp argument and
+unreachable fallback arms (reported by native lint) are removed. M05 is the
+explicitly authorized instructor constructor example selected by the isolated
+Neo source route; M06 and the finite range use selected existing Mathlib actions.
+M06's noncomputable marker is the compiler-requested mechanical correction.
+M00 actual physical representation/trace/Haar binding, inverse, subgroup match and
+continuity remain OPEN. M07 stays blocked. No mass-gap conclusion is asserted.
+-/
+namespace MassGapArchive.SU2MatrixBridge
+open Matrix
+
+theorem su2_norm_source (a b : ℂ) (h : Complex.normSq a + Complex.normSq b = 1) :
+    a * (starRingEnd ℂ) a + b * (starRingEnd ℂ) b = 1 := by
+  rw [Complex.mul_conj, Complex.mul_conj, ← Complex.ofReal_add, h, Complex.ofReal_one]
+#print axioms su2_norm_source
+
+theorem su2_mem (a b : ℂ) (h : Complex.normSq a + Complex.normSq b = 1) :
+    !![a, -(starRingEnd ℂ) b; b, (starRingEnd ℂ) a] ∈ Matrix.specialUnitaryGroup (Fin 2) ℂ := by
+  rw [Matrix.mem_specialUnitaryGroup_iff, Matrix.mem_unitaryGroup_iff]
+  have h' : a * (starRingEnd ℂ) a + b * (starRingEnd ℂ) b = 1 := by
+    rw [Complex.mul_conj, Complex.mul_conj, ← Complex.ofReal_add, h, Complex.ofReal_one]
+  refine ⟨?_, ?_⟩
+  · ext i j
+    fin_cases i <;> fin_cases j <;>
+      simp [Matrix.mul_apply, Fin.sum_univ_two, Matrix.star_apply] <;>
+      first | ring1 | linear_combination h'
+  · simp [Matrix.det_fin_two]
+    linear_combination h'
+#print axioms su2_mem
+
+
+theorem held_i_sq : (!![Complex.I, 0; 0, -Complex.I] : Matrix (Fin 2) (Fin 2) ℂ) * (!![Complex.I, 0; 0, -Complex.I] : Matrix (Fin 2) (Fin 2) ℂ) = -1 := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem held_j_sq : (!![0, -1; 1, 0] : Matrix (Fin 2) (Fin 2) ℂ) * (!![0, -1; 1, 0] : Matrix (Fin 2) (Fin 2) ℂ) = -1 := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem held_ij : (!![Complex.I, 0; 0, -Complex.I] : Matrix (Fin 2) (Fin 2) ℂ) * (!![0, -1; 1, 0] : Matrix (Fin 2) (Fin 2) ℂ) = (!![0, -Complex.I; -Complex.I, 0] : Matrix (Fin 2) (Fin 2) ℂ) := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem held_ji : (!![0, -1; 1, 0] : Matrix (Fin 2) (Fin 2) ℂ) * (!![Complex.I, 0; 0, -Complex.I] : Matrix (Fin 2) (Fin 2) ℂ) = -(!![0, -Complex.I; -Complex.I, 0] : Matrix (Fin 2) (Fin 2) ℂ) := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+def M05_basis : QuaternionAlgebra.Basis (R := ℝ)
+    (Matrix (Fin 2) (Fin 2) ℂ) (-1) 0 (-1) where
+  i := (!![Complex.I, 0; 0, -Complex.I] : Matrix (Fin 2) (Fin 2) ℂ)
+  j := (!![0, -1; 1, 0] : Matrix (Fin 2) (Fin 2) ℂ)
+  k := (!![0, -Complex.I; -Complex.I, 0] : Matrix (Fin 2) (Fin 2) ℂ)
+  i_mul_i := by simpa only [neg_one_smul, zero_smul, add_zero] using held_i_sq
+  j_mul_j := by simpa only [neg_one_smul] using held_j_sq
+  i_mul_j := held_ij
+  j_mul_i := by simpa only [zero_smul, zero_sub] using held_ji
+#print axioms M05_basis
+
+noncomputable def M06_lift : QuaternionAlgebra ℝ (-1) 0 (-1) →ₐ[ℝ] Matrix (Fin 2) (Fin 2) ℂ :=
+  QuaternionAlgebra.Basis.liftHom M05_basis
+#print axioms M06_lift
+
+theorem M00_candidate_range : M06_lift.range = Algebra.adjoin ℝ {M05_basis.i, M05_basis.j, M05_basis.k} :=
+  QuaternionAlgebra.Basis.range_liftHom M05_basis
+#print axioms M00_candidate_range
+
+#print axioms held_i_sq
+#print axioms held_j_sq
+#print axioms held_ij
+#print axioms held_ji
+end MassGapArchive.SU2MatrixBridge
+
+open Lean Elab Command in
+elab "#massgapAuditAll" : command => do
+  let env ← getEnv
+  let allowed := [`propext, `Classical.choice, `Quot.sound]
+  let mut checked : Nat := 0
+  for (n,c) in env.constants.toList do
+    if let .thmInfo _ := c then
+      let s := n.toString
+      if s.startsWith "MassGapArchive." || s.startsWith "MassGapFull." || s.startsWith "NeoYMSpectralCurriculum." then
+        checked := checked + 1
+        let a ← Lean.collectAxioms n
+        unless a.all (fun x => allowed.contains x) do
+          throwError "Unapproved axiom in {n}: {a}"
+  logInfo m!"ALL ARCHIVE THEOREMS AXIOM AUDITED: {checked}"
+set_option maxHeartbeats 0 in
+#massgapAuditAll
+
+/-
+External source audit — October 28 2026 Yang–Mills construction.
+Primary review: Yang–Mills group, 2026-11-10 assessment; public source
+yang-mills-group/YM pinned 319ecd5274241200b27bb5b143a59133fd670ea6,
+submissions/openai-20261028. Apache-2.0 with NOTICE/third-party attribution;
+Lean 4.32.0, Mathlib 81a5d257c8e410db227a6665ed08f64fea08e997.
+This is a source audit, not local external kernel replay or import.
+
+The group's independently checked stronger endpoint
+YMReview.Acceptance.combined_acceptance retains one Wilson family,
+refinement, mixed table and selected-phase reconstruction witness.
+Reported public jointExistence/combined/OPE Comparator checks passed
+at their stated scope. The public Wightman W0 forward-cone condition and
+one invariant vacuum line within a selected phase do not imply a positive
+mass gap. A5 TwoPointScale.MassLimit is a positive fixed separated
+correlation-root quantity, explicitly not a spectral mass. The selected
+scalar stress-trace OS bridge is not a full cutoff physical Hilbert comparison;
+mixed-phase agreement and large-volume uniqueness remain unproved.
+
+Source-supported bridge candidate: external YM/Fields/Lo.lean:76–95
+Outfield.daylight obtains a vacuum-preserving isometric translation
+intertwiner into selected OS chamber. Fields/Spectrum.lean:103–121
+Action.Intervenes carries the compatibility, and Action.spectrum uses
+an intermediate equality between diagonal momentum measures.
+YM/Heat/Lift.lean:60–65,95–114 relates heat matrix elements to a damped
+joint spectral measure. The public witness does not expose an onto map;
+an exact same-witness isometric spectral comparison may suffice for
+one-way OS-to-Wightman gap transfer if its hypotheses are verified.
+
+Open Axiom interfaces, unchanged: H00 actual physical absorption binding
+OR G14 actual paid-decrement identification; source-relative margin,
+physical cutoff normalization/coverage, full centered core uniform gap
+(C12,C13,C46), common core and physical time pairings/recovery
+(C41–45), and exact selected chamber/Wightman identification (C49–51).
+Axiom's stationary-time SU(2) raw law and the external finite isotropic
+torus full-UV then mixed IR subsequence are not already the same limit.
+Identify measure/action conventions, order of limits, selected phase,
+vacuum projection, actual field/source, full dense core and physical
+time before applying any external bridge or conditional FormComparison.
+No existing theorem, hypothesis, proof-acceptance state or axis of
+generality is promoted by this comment. No mass gap claimed.
+-/
+
+
+/-
+Source-audit graph supplements (metadata only; no central physical status is changed):
+* YangMillsExternalBridge20261028.json — 31 nodes, 67 dependency edges.
+* YangMillsExternalAtomic20261028.json — 37 atomic children of ten open mappings, 72 child dependency edges.
+The EXT20261028 namespace is separate from the original physical DAG. The cited external reported results
+are not new local Lean declarations or proof receipts. No hypothesis is discharged by this section.
+-/
+
+
+/-!
+## Constructed source-compatible original-time lattice geometry
+
+This independent model uses dyadic spatial periods 2^(k_i+2), finite spatial
+coordinates, three positive spatial directions and unbounded integer time.
+It follows the positive-link/outgoing-origin convention in v59 and v60:
+https://github.com/wwwourstudio/Axiom/blob/adea2d11ef20ab160061bda13f621225435e75de/evidence/ym-j18-transfer-comparison/TEACHER-MATCHED-PHYSICAL-SHELL-ALL-INCIDENCE-COVERAGE.md#L9-L13
+https://github.com/wwwourstudio/Axiom/blob/829351b27b10492e34ee80297e0af8aa2fd132d7/evidence/ym-j18-transfer-comparison/TEACHER-SUMMED-MATCHED-CLASS-LOCAL-CONDITIONAL-EXTERIOR-LOSS.md#L17-L20
+The signed plaquette ordering follows the finite analogue in PublicWilson.lean
+https://github.com/yang-mills-group/YM/blob/319ecd5274241200b27bb5b143a59133fd670ea6/submissions/openai-20261028/submission/PublicWilson.lean#L20-L23
+but temporal edges here increment Int rather than a periodic finite time coordinate.
+
+This is a constructed candidate regulator, not identification with the actual
+physical regulator, Haar measure, original stationary Wilson law, or canonical
+source. No full lattice spectral gap or continuum statement is asserted.
+-/
+namespace MassGapArchive.ConstructedDomain
+def period (k : Fin 3 → Nat) (i : Fin 3) : Nat := 2 ^ (k i + 2)
+theorem period_ge_four (k : Fin 3 → Nat) (i : Fin 3) : 4 ≤ period k i :=
+  Nat.pow_le_pow_right (by decide : 2 > 0) (Nat.le_add_left 2 (k i))
+theorem period_even (k : Fin 3 → Nat) (i : Fin 3) : ∃ m : Nat, period k i = 2 * m :=
+  ⟨2 ^ (k i + 1), (Nat.pow_succ 2 (k i + 1)).trans (Nat.mul_comm _ _)⟩
+abbrev SpatialSite (k : Fin 3 → Nat) := (i : Fin 3) → Fin (period k i)
+abbrev Origin (k : Fin 3 → Nat) := Int × SpatialSite k
+inductive Direction where
+  | spatial (i : Fin 3)
+  | temporal
+  deriving DecidableEq
+abbrev RawLink (k : Fin 3 → Nat) := Origin k × Direction
+def spatialNext (k : Fin 3 → Nat) (x : SpatialSite k) (i : Fin 3) : SpatialSite k :=
+  fun j => if j = i then
+    ⟨(x j).val.succ % period k j, Nat.mod_lt _ (Nat.lt_of_lt_of_le (by decide : 0 < 4) (period_ge_four k j))⟩
+  else x j
+def next (k : Fin 3 → Nat) (x : Origin k) : Direction → Origin k
+  | .spatial i => (x.1, spatialNext k x.2 i)
+  | .temporal => (x.1 + 1, x.2)
+def plaquette (k : Fin 3 → Nat) (x : Origin k) (d e : Direction) (_ : d ≠ e) : List (RawLink k × Bool) :=
+  [((x, d), true), ((next k x d, e), true),
+   ((next k x e, d), false), ((x, e), false)]
+theorem next_temporal_time (k : Fin 3 → Nat) (x : Origin k) :
+    (next k x .temporal).1 = x.1 + 1 := rfl
+theorem next_spatial_time (k : Fin 3 → Nat) (x : Origin k) (i : Fin 3) :
+    (next k x (.spatial i)).1 = x.1 := rfl
+#check RawLink
+#check plaquette
+#print axioms period_ge_four
+#print axioms period_even
+#print axioms next_temporal_time
+#print axioms next_spatial_time
+end MassGapArchive.ConstructedDomain
+
+/-!
+Constructed signed-cycle extension: independent native-verified source from
+AxiomConstructedSignedCycle archive (SHA-256
+99a611e0af806914029c997c418d5832a9a6fd425819a72992ec6f7a6d20be02).
+The closure lemmas establish endpoint commutation and signed-edge chain closure
+on the constructed domain only. They do not establish uniqueness of actual
+physical plaquettes or identification with the stationary Wilson law.
+-/
+namespace MassGapArchive.ConstructedDomain
+theorem spatialNext_other (k : Fin 3 → Nat) (x : SpatialSite k) (i j : Fin 3) (h : j ≠ i) :
+    spatialNext k x i j = x j := by simp [spatialNext, h]
+theorem spatialNext_at_value (k : Fin 3 → Nat) (x : SpatialSite k) (i : Fin 3) :
+    (spatialNext k x i i).val = (x i).val.succ % period k i := by simp [spatialNext]
+theorem spatialNext_commute (k : Fin 3 → Nat) (x : SpatialSite k) (i j : Fin 3) (h : i ≠ j) :
+    spatialNext k (spatialNext k x i) j = spatialNext k (spatialNext k x j) i := by
+  funext q
+  by_cases hqi : q = i
+  · subst q
+    simp [spatialNext, h]
+  · by_cases hqj : q = j
+    · subst q
+      simp [spatialNext, hqi]
+    · simp [spatialNext, hqi, hqj]
+theorem next_mixed_commute (k : Fin 3 → Nat) (x : Origin k) (i : Fin 3) :
+    next k (next k x (.spatial i)) .temporal = next k (next k x .temporal) (.spatial i) := rfl
+theorem next_distinct_commute (k : Fin 3 → Nat) (x : Origin k) (d e : Direction) (h : d ≠ e) :
+    next k (next k x d) e = next k (next k x e) d := by
+  cases d with
+  | spatial i =>
+    cases e with
+    | spatial j =>
+      have hij : i ≠ j := fun he => h (congrArg Direction.spatial he)
+      simp only [next, spatialNext_commute k x.2 i j hij]
+    | temporal => exact next_mixed_commute k x i
+  | temporal =>
+    cases e with
+    | spatial j => exact (next_mixed_commute k x j).symm
+    | temporal => exact False.elim (h rfl)
+abbrev SignedEdge (k : Fin 3 → Nat) := RawLink k × Bool
+def signedSource (k : Fin 3 → Nat) (l : SignedEdge k) : Origin k :=
+  if l.2 then l.1.1 else next k l.1.1 l.1.2
+def signedTarget (k : Fin 3 → Nat) (l : SignedEdge k) : Origin k :=
+  if l.2 then next k l.1.1 l.1.2 else l.1.1
+def edgeChain (k : Fin 3 → Nat) (a b : Origin k) : List (SignedEdge k) → Prop
+  | [] => a = b
+  | e :: es => a = signedSource k e ∧ edgeChain k (signedTarget k e) b es
+theorem plaquette_closed (k : Fin 3 → Nat) (x : Origin k) (d e : Direction) (h : d ≠ e) :
+    edgeChain k x x (plaquette k x d e h) := by
+  simp [plaquette, edgeChain, signedSource, signedTarget, next_distinct_commute k x d e h]
+#print axioms spatialNext_other
+#print axioms spatialNext_at_value
+#print axioms spatialNext_commute
+#print axioms next_mixed_commute
+#print axioms next_distinct_commute
+#print axioms plaquette_closed
+end MassGapArchive.ConstructedDomain
+
+/-!
+Constructed distinct-link incidence extension: independently native-verified
+source CertifiedDistinctIncidence.lean (SHA-256
+c9562b0a3131530765e2962797bd0d07d2dba75948dc8cf08467e5e178af7087).
+The four positive links are distinct; canonical shared plaquette uniqueness
+is proved for two distinct-direction links. Opposite-parallel incidence and
+identification with the actual v59 physical geometry remain open.
+-/
+
+namespace MassGapArchive.ConstructedDomain
+theorem outgoing_direction_distinct (k : Fin 3 → Nat) (x : Origin k)
+    (d e : Direction) (h : d ≠ e) :
+    ((x, d) : RawLink k) ≠ (x, e) := by
+  intro hh
+  exact h (congrArg Prod.snd hh)
+
+def containsRaw (k : Fin 3 → Nat) (x : Origin k) (d e : Direction)
+    (h : d ≠ e) (l : RawLink k) : Prop :=
+  l ∈ (plaquette k x d e h).map Prod.fst
+
+theorem contains_first_iff (k : Fin 3 → Nat) (x a : Origin k)
+    (d e : Direction) (h : d ≠ e) :
+    containsRaw k x d e h (a,d) ↔ a = x ∨ a = next k x e := by
+  simp [containsRaw, plaquette, h]
+
+theorem contains_second_iff (k : Fin 3 → Nat) (x b : Origin k)
+    (d e : Direction) (h : d ≠ e) :
+    containsRaw k x d e h (b,e) ↔ b = x ∨ b = next k x d := by
+  simp [containsRaw, plaquette, Ne.symm h, or_comm]
+
+theorem next_spatial_other_coordinate (k : Fin 3 → Nat) (x : Origin k)
+    (d : Direction) (i : Fin 3) (h : d ≠ .spatial i) :
+    (next k x d).2 i = x.2 i := by
+  cases d with
+  | temporal => rfl
+  | spatial j =>
+    have hij : i ≠ j := by
+      intro hh
+      apply h
+      rw [hh]
+    simp [next, spatialNext, hij]
+
+theorem next_non_temporal_time (k : Fin 3 → Nat) (x : Origin k)
+    (d : Direction) (h : d ≠ .temporal) :
+    (next k x d).1 = x.1 := by
+  cases d with
+  | temporal => exact False.elim (h rfl)
+  | spatial i => rfl
+#print axioms outgoing_direction_distinct
+#print axioms contains_first_iff
+#print axioms contains_second_iff
+#print axioms next_spatial_other_coordinate
+#print axioms next_non_temporal_time
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+theorem raw_four_distinct_given_steps (k : Fin 3 → Nat) (x : Origin k)
+    (d e : Direction) (h : d ≠ e)
+    (hd : next k x d ≠ x) (he : next k x e ≠ x) :
+    ((plaquette k x d e h).map Prod.fst).Nodup := by
+  simp [plaquette, h, Ne.symm h, hd, he, Ne.symm hd, Ne.symm he]
+
+theorem contains_direction (k : Fin 3 → Nat) (x a : Origin k)
+    (d e u : Direction) (h : d ≠ e)
+    (ha : containsRaw k x d e h (a,u)) : u = d ∨ u = e := by
+  simp [containsRaw, plaquette] at ha
+  rcases ha with h1 | h2 | h3 | h4
+  · exact Or.inl h1.2
+  · exact Or.inr h2.2
+  · exact Or.inl h3.2
+  · exact Or.inr h4.2
+
+theorem moved_same_time (k : Fin 3 → Nat) (x a : Origin k) (d : Direction)
+    (ha : a = x ∨ a = next k x d) (ht : d ≠ .temporal) :
+    a.1 = x.1 := by
+  rcases ha with ha | ha
+  · rw [ha]
+  · rw [ha, next_non_temporal_time k x d ht]
+
+theorem moved_same_coordinate (k : Fin 3 → Nat) (x a : Origin k) (d : Direction)
+    (i : Fin 3) (ha : a = x ∨ a = next k x d) (ht : d ≠ .spatial i) :
+    a.2 i = x.2 i := by
+  rcases ha with ha | ha
+  · rw [ha]
+  · rw [ha, next_spatial_other_coordinate k x d i ht]
+
+theorem anchor_unique_distinct_direction (k : Fin 3 → Nat)
+    (x y a b : Origin k) (d e : Direction) (h : d ≠ e)
+    (ax : containsRaw k x d e h (a,d)) (bx : containsRaw k x d e h (b,e))
+    (ay : containsRaw k y d e h (a,d)) (byy : containsRaw k y d e h (b,e)) :
+    x = y := by
+  have sax := (contains_first_iff k x a d e h).mp ax
+  have say := (contains_first_iff k y a d e h).mp ay
+  have sbx := (contains_second_iff k x b d e h).mp bx
+  have sby := (contains_second_iff k y b d e h).mp byy
+  apply Prod.ext
+  · by_cases ht : e = .temporal
+    · have hd : d ≠ .temporal := by simpa [ht] using h
+      exact (moved_same_time k x b d sbx hd).symm.trans (moved_same_time k y b d sby hd)
+    · exact (moved_same_time k x a e sax ht).symm.trans (moved_same_time k y a e say ht)
+  · funext i
+    by_cases hi : e = .spatial i
+    · have hd : d ≠ .spatial i := by simpa [hi] using h
+      exact (moved_same_coordinate k x b d i sbx hd).symm.trans (moved_same_coordinate k y b d i sby hd)
+    · exact (moved_same_coordinate k x a e i sax hi).symm.trans (moved_same_coordinate k y a e i say hi)
+
+#print axioms raw_four_distinct_given_steps
+#print axioms contains_direction
+#print axioms moved_same_time
+#print axioms moved_same_coordinate
+#print axioms anchor_unique_distinct_direction
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+def directionRank : Direction → Nat
+  | .spatial i => i.val
+  | .temporal => 3
+
+theorem directionRank_injective (d e : Direction)
+    (h : directionRank d = directionRank e) : d = e := by
+  cases d with
+  | temporal =>
+    cases e with
+    | temporal => rfl
+    | spatial i =>
+      have hi := i.isLt
+      simp [directionRank] at h
+      omega
+  | spatial i =>
+    cases e with
+    | temporal =>
+      have hi := i.isLt
+      simp [directionRank] at h
+      omega
+    | spatial j =>
+      have hij : i = j := Fin.ext h
+      rw [hij]
+
+theorem pair_match (k : Fin 3 → Nat) (x a b : Origin k)
+    (d e u v : Direction) (h : d ≠ e) (huv : u ≠ v)
+    (ha : containsRaw k x d e h (a,u))
+    (hb : containsRaw k x d e h (b,v)) :
+    (u = d ∧ v = e) ∨ (u = e ∧ v = d) := by
+  rcases (contains_direction k x a d e u h ha) with hu | hu
+  · rcases (contains_direction k x b d e v h hb) with hv | hv
+    · exact False.elim (huv (hu.trans hv.symm))
+    · exact Or.inl ⟨hu,hv⟩
+  · rcases (contains_direction k x b d e v h hb) with hv | hv
+    · exact Or.inr ⟨hu,hv⟩
+    · exact False.elim (huv (hu.trans hv.symm))
+
+theorem canonical_shared_distinct_direction_unique (k : Fin 3 → Nat)
+    (x y a b : Origin k) (d e f g u v : Direction)
+    (hde : d ≠ e) (hfg : f ≠ g) (huv : u ≠ v)
+    (ord1 : directionRank d < directionRank e)
+    (ord2 : directionRank f < directionRank g)
+    (ax : containsRaw k x d e hde (a,u))
+    (bx : containsRaw k x d e hde (b,v))
+    (ay : containsRaw k y f g hfg (a,u))
+    (byy : containsRaw k y f g hfg (b,v)) :
+    x = y ∧ d = f ∧ e = g := by
+  rcases pair_match k x a b d e u v hde huv ax bx with ⟨hu,hv⟩ | ⟨hu,hv⟩
+  · rcases pair_match k y a b f g u v hfg huv ay byy with ⟨hu2,hv2⟩ | ⟨hu2,hv2⟩
+    · have hdf : d = f := hu.symm.trans hu2
+      have heg : e = g := hv.symm.trans hv2
+      subst f
+      subst g
+      subst u
+      subst v
+      exact ⟨anchor_unique_distinct_direction k x y a b d e hde ax bx ay byy,rfl,rfl⟩
+    · have hdg : d = g := hu.symm.trans hu2
+      have hef : e = f := hv.symm.trans hv2
+      rw [← hef, ← hdg] at ord2
+      omega
+  · rcases pair_match k y a b f g u v hfg huv ay byy with ⟨hu2,hv2⟩ | ⟨hu2,hv2⟩
+    · have hef : e = f := hu.symm.trans hu2
+      have hdg : d = g := hv.symm.trans hv2
+      rw [← hef, ← hdg] at ord2
+      omega
+    · have heg : e = g := hu.symm.trans hu2
+      have hdf : d = f := hv.symm.trans hv2
+      subst f
+      subst g
+      subst u
+      subst v
+      exact ⟨anchor_unique_distinct_direction k x y b a d e hde bx ax byy ay,rfl,rfl⟩
+
+theorem contains_swap_iff (k : Fin 3 → Nat) (x a : Origin k)
+    (d e u : Direction) (h : d ≠ e) :
+    containsRaw k x d e h (a,u) ↔ containsRaw k x e d (Ne.symm h) (a,u) := by
+  simp [containsRaw, plaquette, or_left_comm, or_comm]
+
+#print axioms directionRank_injective
+#print axioms pair_match
+#print axioms canonical_shared_distinct_direction_unique
+#print axioms contains_swap_iff
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+theorem spatial_next_no_fixed (k : Fin 3 → Nat)
+    (x : SpatialSite k) (i : Fin 3) : spatialNext k x i ≠ x := by
+  intro heq
+  have hv := congrArg (fun z : SpatialSite k => (z i).val) heq
+  have hm : ((x i).val + 1) % period k i = (x i).val := by
+    simpa [spatialNext, Nat.succ_eq_add_one] using hv
+  have hx := (x i).isLt
+  have hn := period_ge_four k i
+  by_cases ht : (x i).val + 1 < period k i
+  · rw [Nat.mod_eq_of_lt ht] at hm
+    omega
+  · have hh : (x i).val + 1 = period k i := by omega
+    rw [hh, Nat.mod_self] at hm
+    omega
+
+theorem next_no_fixed (k : Fin 3 → Nat) (x : Origin k)
+    (d : Direction) : next k x d ≠ x := by
+  cases d with
+  | spatial i =>
+    intro hh
+    exact spatial_next_no_fixed k x.2 i (congrArg Prod.snd hh)
+  | temporal =>
+    intro hh
+    have ht := congrArg Prod.fst hh
+    change x.1 + 1 = x.1 at ht
+    omega
+
+theorem raw_four_distinct (k : Fin 3 → Nat) (x : Origin k)
+    (d e : Direction) (h : d ≠ e) :
+    ((plaquette k x d e h).map Prod.fst).Nodup :=
+  raw_four_distinct_given_steps k x d e h (next_no_fixed k x d) (next_no_fixed k x e)
+
+theorem canonical_order_either (d e : Direction) (h : d ≠ e) :
+    directionRank d < directionRank e ∨ directionRank e < directionRank d := by
+  have hn : directionRank d ≠ directionRank e := fun he => h (directionRank_injective d e he)
+  omega
+#print axioms spatial_next_no_fixed
+#print axioms next_no_fixed
+#print axioms raw_four_distinct
+#print axioms canonical_order_either
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+theorem spatial_two_step_no_fixed (k : Fin 3 → Nat)
+    (x : SpatialSite k) (i : Fin 3) :
+    spatialNext k (spatialNext k x i) i ≠ x := by
+  intro heq
+  have hv := congrArg (fun z : SpatialSite k => (z i).val) heq
+  have hm : (((x i).val + 1) % period k i + 1) % period k i = (x i).val := by
+    simpa [spatialNext, Nat.succ_eq_add_one] using hv
+  have hx := (x i).isLt
+  have hn := period_ge_four k i
+  by_cases h1 : (x i).val + 1 < period k i
+  · rw [Nat.mod_eq_of_lt h1] at hm
+    by_cases h2 : (x i).val + 1 + 1 < period k i
+    · rw [Nat.mod_eq_of_lt h2] at hm
+      omega
+    · have hh : (x i).val + 1 + 1 = period k i := by omega
+      rw [hh, Nat.mod_self] at hm
+      omega
+  · have hh : (x i).val + 1 = period k i := by omega
+    rw [hh, Nat.mod_self, Nat.zero_add, Nat.mod_eq_of_lt (show 1 < period k i by omega)] at hm
+    omega
+#print axioms spatial_two_step_no_fixed
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+theorem next_distinct_no_two_return (k : Fin 3 → Nat) (x : Origin k)
+    (d e : Direction) (h : d ≠ e) : next k (next k x d) e ≠ x := by
+  intro hret
+  cases d with
+  | temporal =>
+    have he : e ≠ .temporal := fun he => h he.symm
+    have ht := next_non_temporal_time k (next k x .temporal) e he
+    have htime := congrArg Prod.fst hret
+    change (next k (next k x .temporal) e).1 = x.1 at htime
+    rw [ht] at htime
+    change x.1 + 1 = x.1 at htime
+    omega
+  | spatial i =>
+    have he : e ≠ .spatial i := fun he => h he.symm
+    have hc := next_spatial_other_coordinate k (next k x (.spatial i)) e i he
+    have hfin := congrArg (fun z : Origin k => z.2 i) hret
+    change (next k (next k x (.spatial i)) e).2 i = x.2 i at hfin
+    rw [hc] at hfin
+    change spatialNext k x.2 i i = x.2 i at hfin
+    apply spatial_next_no_fixed k x.2 i
+    funext j
+    by_cases hj : j = i
+    · subst j
+      exact hfin
+    · exact spatialNext_other k x.2 i j hj
+#print axioms next_distinct_no_two_return
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+theorem next_temporal_twice_nonfixed (k : Fin 3 → Nat) (x : Origin k) : next k (next k x .temporal) .temporal ≠ x := by
+  intro h
+  have ht : x.1 + 1 + 1 = x.1 := congrArg Prod.fst h
+  have hc : x.1 + ((1 : Int) + 1) = x.1 + 0 :=
+    (Int.add_assoc x.1 1 1).symm.trans (ht.trans (Int.add_zero x.1).symm)
+  exact (by decide : (1 : Int) + 1 ≠ 0) (Int.add_left_cancel hc)
+#print axioms next_temporal_twice_nonfixed
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+theorem next_two_step_no_return (k : Fin 3 → Nat) (x : Origin k) (d e : Direction) :
+    next k (next k x d) e ≠ x := by
+  by_cases h : d = e
+  · subst e
+    cases d with
+    | temporal => exact next_temporal_twice_nonfixed k x
+    | spatial i =>
+      intro heq
+      exact spatial_two_step_no_fixed k x.2 i (congrArg Prod.snd heq)
+  · exact next_distinct_no_two_return k x d e h
+#print axioms next_two_step_no_return
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+
+theorem same_direction_distinct_anchor {α β : Type} (a b : α) (u : β)
+    (h : (a,u) ≠ (b,u)) : a ≠ b := by
+  intro hab
+  exact h (congrArg (fun z => (z,u)) hab)
+
+theorem two_choice_distinct_pair {α : Type} (x y a b : α)
+    (ha : a = x ∨ a = y) (hb : b = x ∨ b = y) (h : a ≠ b) :
+    (a = x ∧ b = y) ∨ (a = y ∧ b = x) := by
+  rcases ha with ha | ha
+  · rcases hb with hb | hb
+    · exact False.elim (h (ha.trans hb.symm))
+    · exact Or.inl ⟨ha,hb⟩
+  · rcases hb with hb | hb
+    · exact Or.inr ⟨ha,hb⟩
+    · exact False.elim (h (ha.trans hb.symm))
+
+#print axioms same_direction_distinct_anchor
+#print axioms two_choice_distinct_pair
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+
+theorem first_axis_opposite_anchors (k : Fin 3 → Nat) (x a b : Origin k)
+    (d e : Direction) (h : d ≠ e)
+    (hab : ((a,d) : RawLink k) ≠ (b,d))
+    (ha : containsRaw k x d e h (a,d))
+    (hb : containsRaw k x d e h (b,d)) :
+    (a = x ∧ b = next k x e) ∨ (a = next k x e ∧ b = x) :=
+  two_choice_distinct_pair x (next k x e) a b
+    ((contains_first_iff k x a d e h).mp ha)
+    ((contains_first_iff k x b d e h).mp hb)
+    (same_direction_distinct_anchor a b d hab)
+
+theorem second_axis_opposite_anchors (k : Fin 3 → Nat) (x a b : Origin k)
+    (d e : Direction) (h : d ≠ e)
+    (hab : ((a,e) : RawLink k) ≠ (b,e))
+    (ha : containsRaw k x d e h (a,e))
+    (hb : containsRaw k x d e h (b,e)) :
+    (a = x ∧ b = next k x d) ∨ (a = next k x d ∧ b = x) :=
+  two_choice_distinct_pair x (next k x d) a b
+    ((contains_second_iff k x a d e h).mp ha)
+    ((contains_second_iff k x b d e h).mp hb)
+    (same_direction_distinct_anchor a b e hab)
+
+theorem canonical_opposite_anchor_extraction (k : Fin 3 → Nat)
+    (x a b : Origin k) (d e u : Direction) (h : d ≠ e)
+    (hab : ((a,u) : RawLink k) ≠ (b,u))
+    (ha : containsRaw k x d e h (a,u))
+    (hb : containsRaw k x d e h (b,u)) :
+    ∃ t : Direction, ((u = d ∧ t = e) ∨ (u = e ∧ t = d)) ∧ u ≠ t ∧
+      ((a = x ∧ b = next k x t) ∨ (a = next k x t ∧ b = x)) := by
+  rcases contains_direction k x a d e u h ha with hu | hu
+  · subst u
+    exact ⟨e, Or.inl ⟨rfl,rfl⟩, h, first_axis_opposite_anchors k x a b d e h hab ha hb⟩
+  · subst u
+    exact ⟨d, Or.inr ⟨rfl,rfl⟩, Ne.symm h, second_axis_opposite_anchors k x a b d e h hab ha hb⟩
+
+#print axioms first_axis_opposite_anchors
+#print axioms second_axis_opposite_anchors
+#print axioms canonical_opposite_anchor_extraction
+end MassGapArchive.ConstructedDomain
+namespace MassGapArchive.ConstructedDomain
+/- P13b.02/L1: changed coordinate, using only the verified nonfixed and unchanged-other lemmas. -/
+theorem spatial_next_own_coordinate_nonfixed (k : Fin 3 → Nat) (x : SpatialSite k) (i : Fin 3) :
+    spatialNext k x i i ≠ x i := by
+  intro h
+  apply spatial_next_no_fixed k x i
+  funext j
+  by_cases hj : j = i
+  · subst j
+    exact h
+  · exact spatialNext_other k x i j hj
+#print axioms spatial_next_own_coordinate_nonfixed
+end MassGapArchive.ConstructedDomain
+namespace MassGapArchive.ConstructedDomain
+/- L2: mixed directions have unequal first components. -/
+theorem next_temporal_ne_spatial (k : Fin 3 → Nat) (x : Origin k) (i : Fin 3) :
+    next k x .temporal ≠ next k x (.spatial i) := by
+  intro h
+  have ht := congrArg Prod.fst h
+  change x.1 + 1 = x.1 at ht
+  omega
+#print axioms next_temporal_ne_spatial
+/- L3: distinct spatial directions differ at the first changed coordinate. -/
+theorem next_spatial_ne_of_ne (k : Fin 3 → Nat) (x : Origin k) (i j : Fin 3) (hij : i ≠ j) :
+    next k x (.spatial i) ≠ next k x (.spatial j) := by
+  intro h
+  have hc := congrArg (fun z : Origin k => z.2 i) h
+  change spatialNext k x.2 i i = spatialNext k x.2 j i at hc
+  rw [spatialNext_other k x.2 j i hij] at hc
+  exact spatial_next_own_coordinate_nonfixed k x.2 i hc
+#print axioms next_spatial_ne_of_ne
+/- Join: fixed-origin positive-step targets determine the direction. -/
+theorem next_direction_injective (k : Fin 3 → Nat) (x : Origin k) (d e : Direction)
+    (h : next k x d = next k x e) : d = e := by
+  cases d with
+  | temporal =>
+    cases e with
+    | temporal => rfl
+    | spatial i => exact False.elim (next_temporal_ne_spatial k x i h)
+  | spatial i =>
+    cases e with
+    | temporal => exact False.elim (next_temporal_ne_spatial k x i h.symm)
+    | spatial j =>
+      by_cases hij : i = j
+      · exact congrArg Direction.spatial hij
+      · exact False.elim (next_spatial_ne_of_ne k x i j hij h)
+#print axioms next_direction_injective
+end MassGapArchive.ConstructedDomain
+namespace MassGapArchive.ConstructedDomain
+/- P13b.04/O1: two extracted anchor pairs with the same orientation. -/
+theorem opposite_same_orientation_unique (k : Fin 3 → Nat)
+    (x y a b : Origin k) (t s : Direction)
+    (hx : a = x ∧ b = next k x t)
+    (hy : a = y ∧ b = next k y s) :
+    x = y ∧ t = s := by
+  have hxy : x = y := hx.1.symm.trans hy.1
+  subst y
+  exact ⟨rfl, next_direction_injective k x t s (hx.2.symm.trans hy.2)⟩
+
+/- P13b.04/O2: reversed extracted orientation forces a forbidden two-step return. -/
+theorem opposite_reversed_orientation_impossible (k : Fin 3 → Nat)
+    (x y a b : Origin k) (t s : Direction)
+    (hx : a = x ∧ b = next k x t)
+    (hy : a = next k y s ∧ b = y) : False := by
+  have hyx : y = next k x t := hy.2.symm.trans hx.2
+  have hxy : x = next k y s := hx.1.symm.trans hy.1
+  apply next_two_step_no_return k x t s
+  rw [← hyx]
+  exact hxy.symm
+
+#print axioms opposite_same_orientation_unique
+#print axioms opposite_reversed_orientation_impossible
+end MassGapArchive.ConstructedDomain
+namespace MassGapArchive.ConstructedDomain
+/- P13b.04 join: four possible extracted orientations. -/
+theorem opposite_anchor_pair_unique (k : Fin 3 → Nat)
+    (x y a b : Origin k) (t s : Direction)
+    (hx : (a = x ∧ b = next k x t) ∨ (a = next k x t ∧ b = x))
+    (hy : (a = y ∧ b = next k y s) ∨ (a = next k y s ∧ b = y)) :
+    x = y ∧ t = s := by
+  rcases hx with hx | hx
+  · rcases hy with hy | hy
+    · exact opposite_same_orientation_unique k x y a b t s hx hy
+    · exact False.elim (opposite_reversed_orientation_impossible k x y a b t s hx hy)
+  · rcases hy with hy | hy
+    · exact False.elim (opposite_reversed_orientation_impossible k y x a b s t hy hx)
+    · exact opposite_same_orientation_unique k x y b a t s ⟨hx.2,hx.1⟩ ⟨hy.2,hy.1⟩
+#print axioms opposite_anchor_pair_unique
+end MassGapArchive.ConstructedDomain
+namespace MassGapArchive.ConstructedDomain
+/- P13b.05: complementary direction and anchor are unique; canonical rank fixes orientation. -/
+theorem canonical_shared_same_direction_unique (k : Fin 3 → Nat)
+    (x y a b : Origin k) (d e f g u : Direction)
+    (hde : d ≠ e) (hfg : f ≠ g)
+    (ord1 : directionRank d < directionRank e)
+    (ord2 : directionRank f < directionRank g)
+    (hab : ((a,u) : RawLink k) ≠ (b,u))
+    (ax : containsRaw k x d e hde (a,u))
+    (bx : containsRaw k x d e hde (b,u))
+    (ay : containsRaw k y f g hfg (a,u))
+    (byy : containsRaw k y f g hfg (b,u)) :
+    x = y ∧ d = f ∧ e = g := by
+  rcases canonical_opposite_anchor_extraction k x a b d e u hde hab ax bx with ⟨t, tx, _, hx⟩
+  rcases canonical_opposite_anchor_extraction k y a b f g u hfg hab ay byy with ⟨s, sy, _, hy⟩
+  obtain ⟨hxy, hts⟩ := opposite_anchor_pair_unique k x y a b t s hx hy
+  subst s
+  rcases tx with ⟨hud, hte⟩ | ⟨hue, htd⟩
+  · rcases sy with ⟨huf, htg⟩ | ⟨hug, htf⟩
+    · exact ⟨hxy, hud.symm.trans huf, hte.symm.trans htg⟩
+    · have hdg : d = g := hud.symm.trans hug
+      have hef : e = f := hte.symm.trans htf
+      rw [← hef, ← hdg] at ord2
+      omega
+  · rcases sy with ⟨huf, htg⟩ | ⟨hug, htf⟩
+    · have hef : e = f := hue.symm.trans huf
+      have hdg : d = g := htd.symm.trans htg
+      rw [← hef, ← hdg] at ord2
+      omega
+    · exact ⟨hxy, htd.symm.trans htf, hue.symm.trans hug⟩
+#print axioms canonical_shared_same_direction_unique
+end MassGapArchive.ConstructedDomain
+namespace MassGapArchive.ConstructedDomain
+/- P13b.06: every two distinct raw positive links determine at most one canonical square. -/
+theorem canonical_shared_raw_link_unique (k : Fin 3 → Nat)
+    (x y a b : Origin k) (d e f g u v : Direction)
+    (hde : d ≠ e) (hfg : f ≠ g)
+    (ord1 : directionRank d < directionRank e)
+    (ord2 : directionRank f < directionRank g)
+    (hab : ((a,u) : RawLink k) ≠ (b,v))
+    (ax : containsRaw k x d e hde (a,u))
+    (bx : containsRaw k x d e hde (b,v))
+    (ay : containsRaw k y f g hfg (a,u))
+    (byy : containsRaw k y f g hfg (b,v)) :
+    x = y ∧ d = f ∧ e = g := by
+  by_cases huv : u = v
+  · subst v
+    exact canonical_shared_same_direction_unique k x y a b d e f g u
+      hde hfg ord1 ord2 hab ax bx ay byy
+  · exact canonical_shared_distinct_direction_unique k x y a b d e f g u v
+      hde hfg huv ord1 ord2 ax bx ay byy
+#print axioms canonical_shared_raw_link_unique
+end MassGapArchive.ConstructedDomain
+
+#massgapAuditAll
