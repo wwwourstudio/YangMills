@@ -1,3 +1,5 @@
+import Mathlib.Topology.Instances.Matrix
+import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.Algebra.QuaternionBasis
 import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.Complex.Basic
@@ -6738,7 +6740,7 @@ elab "#massgapAuditAll" : command => do
   for (n,c) in env.constants.toList do
     if let .thmInfo _ := c then
       let s := n.toString
-      if s.startsWith "MassGapArchive." || s.startsWith "MassGapFull." || s.startsWith "NeoYMSpectralCurriculum." then
+      if s.startsWith "MassGapArchive." || s.startsWith "MassGapFull." || s.startsWith "NeoYMSpectralCurriculum." || s.startsWith "AxiomWilsonStationaryCandidate." then
         checked := checked + 1
         let a ← Lean.collectAxioms n
         unless a.all (fun x => allowed.contains x) do
@@ -7431,5 +7433,79 @@ theorem canonical_shared_raw_link_unique (k : Fin 3 → Nat)
       hde hfg huv ord1 ord2 ax bx ay byy
 #print axioms canonical_shared_raw_link_unique
 end MassGapArchive.ConstructedDomain
+
+
+/-! Verified bounded SU(2) group topology prerequisites. No physical Wilson measure or mass gap is concluded. -/
+namespace AxiomWilsonStationaryCandidate
+abbrev Mat2 := Matrix (Fin 2) (Fin 2) ℂ
+theorem det_one_preimage_closed :
+    IsClosed ((Matrix.det : Mat2 → ℂ) ⁻¹' ({1} : Set ℂ)) :=
+  (isClosed_singleton : IsClosed ({1} : Set ℂ)).preimage
+    (continuous_id.matrix_det : Continuous (Matrix.det : Mat2 → ℂ))
+theorem det_mker_eq_preimage :
+    (MonoidHom.mker (Matrix.detMonoidHom : Mat2 →* ℂ) : Set Mat2) =
+      (Matrix.det : Mat2 → ℂ) ⁻¹' ({1} : Set ℂ) :=
+  MonoidHom.coe_mker (Matrix.detMonoidHom : Mat2 →* ℂ)
+/-! Source reuse: specialized exact isClosed_unitary proof from
+Mathlib.Topology.Algebra.Star.Unitary, pinned Mathlib
+0c200c9b54fe785fbaeea52be8f47c60245788bc, source SHA256
+2d45b67a293bea08f62423d9f5726fde2f18f3cbad6f95cb57adffb5f0e8c750.
+Copyright (c) 2025 Jireh Loreaux; Apache-2.0, authors Jireh Loreaux,
+Bhavik Mehta. The ordinary source was compiled in isolation; this
+specialization avoids requiring its missing local compiled artifact.
+-/
+private theorem su2_ambient_unitary_closed : IsClosed (unitary Mat2 : Set Mat2) := by
+  let f (u : Mat2) : Mat2 × Mat2 := (star u * u, u * star u)
+  have hf : f ⁻¹' {(1, 1)} = unitary Mat2 := by ext u; simp [f, Unitary.mem_iff]
+  rw [← hf]
+  exact isClosed_singleton.preimage (by fun_prop)
+
+theorem su2_set_closed : IsClosed (Matrix.specialUnitaryGroup (Fin 2) ℂ : Set Mat2) :=
+  su2_ambient_unitary_closed.inter (Eq.mpr (congrArg IsClosed det_mker_eq_preimage) det_one_preimage_closed)
+abbrev SU2 := ↥(Matrix.specialUnitaryGroup (Fin 2) ℂ)
+theorem su2_entry_norm_le_one (U : SU2) (i j : Fin 2) :
+    ‖(U : Matrix (Fin 2) (Fin 2) ℂ) i j‖ ≤ 1 :=
+  entry_norm_bound_of_unitary (Matrix.specialUnitaryGroup_le_unitaryGroup U.property) i j
+theorem su2_unit_box_compact : IsCompact ((Metric.closedBall (0 : ℂ) 1).matrix : Set Mat2) :=
+  (isCompact_closedBall (0 : ℂ) 1).matrix
+theorem su2_subset_unit_box :
+    (Matrix.specialUnitaryGroup (Fin 2) ℂ : Set Mat2) ⊆
+      ((Metric.closedBall (0 : ℂ) 1).matrix : Set Mat2) :=
+  fun A hA => Set.mem_matrix.mpr (fun i j =>
+    mem_closedBall_zero_iff.mpr (su2_entry_norm_le_one ⟨A, hA⟩ i j))
+#print axioms su2_subset_unit_box
+theorem su2_set_compact : IsCompact (Matrix.specialUnitaryGroup (Fin 2) ℂ : Set Mat2) :=
+  su2_unit_box_compact.of_isClosed_subset su2_set_closed su2_subset_unit_box
+#print axioms su2_set_compact
+theorem su2_compactSpace : CompactSpace SU2 :=
+  isCompact_iff_compactSpace.mp su2_set_compact
+local instance : CompactSpace SU2 := su2_compactSpace
+
+theorem su2_continuous_star : Continuous (star : SU2 → SU2) :=
+  continuous_induced_rng.mpr continuous_subtypeVal.star
+theorem su2_continuous_inv : Continuous (fun x : SU2 => x⁻¹) :=
+  su2_continuous_star
+local instance : ContinuousInv SU2 := ⟨su2_continuous_inv⟩
+local instance : IsTopologicalGroup SU2 where
+theorem su2_topological_group : IsTopologicalGroup SU2 := inferInstance
+
+abbrev SpatialLink (k : Fin 3 → Nat) :=
+  MassGapArchive.ConstructedDomain.SpatialSite k × Fin 3
+abbrev Omega (k : Fin 3 → Nat) := SpatialLink k → SU2
+
+#print axioms det_one_preimage_closed
+#print axioms det_mker_eq_preimage
+#print axioms su2_ambient_unitary_closed
+#print axioms su2_set_closed
+#print axioms su2_entry_norm_le_one
+#print axioms su2_unit_box_compact
+#print axioms su2_subset_unit_box
+#print axioms su2_set_compact
+#print axioms su2_compactSpace
+#print axioms su2_continuous_star
+#print axioms su2_continuous_inv
+#print axioms su2_topological_group
+#print axioms Omega
+end AxiomWilsonStationaryCandidate
 
 #massgapAuditAll
