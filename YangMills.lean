@@ -460,7 +460,7 @@ I = inherited mathematical method at stated assumptions; C = conditional join;
 O = actual model input open in the ledger. These Prop fields name all the
 requested interfaces, not definitions of actual Wilson measures or fields.
 They are not silently assumed; each proof field below must be supplied. -/
-structure ContinuumStatements where
+structure LegacyConditionalContinuumStatements where
   /-- C01 [I]. Dependencies: compact G, continuous finite action. Finite compact-link Wilson partition function Z is finite and positive; normalized measure exists relative to product Haar. -/
   c01_finiteWilsonNormalization : Prop
   /-- C02 [I]. Dependencies: C01. Exact lattice gauge transformation on links preserves Haar and all plaquette trace factors, hence the law. -/
@@ -566,7 +566,7 @@ structure ContinuumStatements where
   /-- C52 [O, final target]. Dependencies: C01–51; Clay §4. All above statements hold for each compact simple G with same theory identification, physical units, unbounded spatial exhaustion and required axiomatic endpoint. -/
   c52_allCompactSimpleGroupsEndpoint : Prop
 
-structure ContinuumAcceptance (p : ContinuumStatements) : Prop where
+structure LegacyConditionalContinuumAcceptance (p : LegacyConditionalContinuumStatements) : Prop where
   c01 : p.c01_finiteWilsonNormalization
   c02 : p.c02_latticeGaugeInvariance
   c03 : p.c03_latticeReflectionPositivity
@@ -8002,24 +8002,41 @@ theorem finiteSU2C02_verified : finiteSU2C02 := finiteWilsonMeasure_gauge_preser
 #print axioms finiteProductHaar_gauge_preserving
 #print axioms finiteWilsonMeasure_gauge_preserving
 #print axioms finiteSU2C02_verified
+/-! Canonical verified finite SU(2) continuum prefix. These fields are
+the actual fixed finite statements, not caller-chosen propositions.
+C03–C52 are intentionally unbound here: they remain mathematical
+obligations and do not become accepted by a legacy ledger witness. -/
+structure FiniteSU2VerifiedContinuumPrefix : Prop where
+  c01 : finiteSU2C01
+  c02 : finiteSU2C02
+
+theorem finiteSU2VerifiedContinuumPrefix_verified :
+    FiniteSU2VerifiedContinuumPrefix :=
+  ⟨finiteSU2C01_verified, finiteSU2C02_verified⟩
+
+/-- Metadata only: all later continuum interface IDs are unbound. -/
+def finiteSU2CanonicalUnboundIDs : List Nat :=
+  (List.range 50).map (fun i => i + 3)
+
+#print axioms finiteSU2VerifiedContinuumPrefix_verified
 /-! Concrete finite SU(2) interpretation of C01/C02. The historic
-ContinuumStatements API remains available as a conditional ledger only.
+LegacyConditionalContinuumStatements API remains available as a conditional ledger only.
 The following constructor fixes its first two fields to proved actual
 finite statements; every later field remains exactly as supplied, hence
-this is not a proof of ContinuumAcceptance or physical Yang–Mills. -/
-def finiteSU2BindFirstTwo (p : MassGapFull.ContinuumStatements) :
-    MassGapFull.ContinuumStatements :=
+this is not a proof of LegacyConditionalContinuumAcceptance or physical Yang–Mills. -/
+def legacyConditionalBindFiniteSU2FirstTwo (p : MassGapFull.LegacyConditionalContinuumStatements) :
+    MassGapFull.LegacyConditionalContinuumStatements :=
   { p with
     c01_finiteWilsonNormalization := finiteSU2C01
     c02_latticeGaugeInvariance := finiteSU2C02 }
-theorem finiteSU2BindFirstTwo_c01 (p : MassGapFull.ContinuumStatements) :
-    (finiteSU2BindFirstTwo p).c01_finiteWilsonNormalization :=
+theorem legacyConditionalBindFiniteSU2FirstTwo_c01 (p : MassGapFull.LegacyConditionalContinuumStatements) :
+    (legacyConditionalBindFiniteSU2FirstTwo p).c01_finiteWilsonNormalization :=
   finiteSU2C01_verified
-theorem finiteSU2BindFirstTwo_c02 (p : MassGapFull.ContinuumStatements) :
-    (finiteSU2BindFirstTwo p).c02_latticeGaugeInvariance :=
+theorem legacyConditionalBindFiniteSU2FirstTwo_c02 (p : MassGapFull.LegacyConditionalContinuumStatements) :
+    (legacyConditionalBindFiniteSU2FirstTwo p).c02_latticeGaugeInvariance :=
   finiteSU2C02_verified
-#print axioms finiteSU2BindFirstTwo_c01
-#print axioms finiteSU2BindFirstTwo_c02
+#print axioms legacyConditionalBindFiniteSU2FirstTwo_c01
+#print axioms legacyConditionalBindFiniteSU2FirstTwo_c02
 end
 end AxiomWilsonStationaryCandidate
 
@@ -8151,6 +8168,255 @@ theorem finiteLinkRawReflection_involutive (k : Fin 3 → Nat) (t : Nat) :
 #print axioms finiteReflectSignedLink_target
 #print axioms finiteSiteRawReflection_involutive
 #print axioms finiteLinkRawReflection_involutive
+end MassGapArchive.ConstructedDomain
+
+
+/-! FIN-C03.RP02b actual gauge-valued reflection and ordered signed path identity.
+No reanchored plaquette trace, action/measure invariance or reflection positivity is asserted. -/
+namespace MassGapArchive.ConstructedDomain
+/-- Actual finite SU(2) link configuration reflection. Spatial representatives
+    retain orientation, temporal representatives are inverted. -/
+def finiteReflectConfiguration (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (u : FiniteRawLink k t → FiniteGaugeGroup) :
+    FiniteRawLink k t → FiniteGaugeGroup :=
+  fun l => match l.2 with
+    | .inl _ => u (finiteReflectRawLink k t r l)
+    | .inr _ => (u (finiteReflectRawLink k t r l))⁻¹
+theorem finiteReflectConfiguration_involutive (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (hr : Function.Involutive r)
+    (hrev : ∀ x, finiteTimeNext t (r (finiteTimeNext t x)) = r x) :
+    Function.Involutive (finiteReflectConfiguration k t r) := by
+  intro u
+  funext l
+  rcases l with ⟨⟨j, x⟩, d⟩
+  cases d with
+  | inl i => simp [finiteReflectConfiguration, finiteReflectRawLink, finiteReflectOrigin, hr j]
+  | inr v => simp [finiteReflectConfiguration, finiteReflectRawLink, finiteReflectOrigin, finiteNext, hrev j, hr j]
+/-- Signed evaluation uses the identical value/inverse convention of the root finite plaquette. -/
+def finiteSignedValue (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) (l : FiniteSignedLink k t) : FiniteGaugeGroup :=
+  if l.2 then u l.1 else (u l.1)⁻¹
+theorem finiteReflectConfiguration_signedValue (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (l : FiniteSignedLink k t) :
+    finiteSignedValue k t (finiteReflectConfiguration k t r u) l =
+      finiteSignedValue k t u (finiteReflectSignedLink k t r l) := by
+  rcases l with ⟨⟨⟨j,x⟩,d⟩,b⟩
+  cases d <;> cases b <;>
+    simp [finiteSignedValue, finiteReflectConfiguration, finiteReflectSignedLink]
+/-- Ordered path holonomy, with group multiplication in the actual orientation order. -/
+def finitePathHolonomy (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (path : List (FiniteSignedLink k t)) : FiniteGaugeGroup :=
+  path.foldl (fun a l => a * finiteSignedValue k t u l) 1
+theorem finitePathHolonomy_reflect (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (path : List (FiniteSignedLink k t)) :
+    finitePathHolonomy k t (finiteReflectConfiguration k t r u) path =
+      finitePathHolonomy k t u (path.map (finiteReflectSignedLink k t r)) := by
+  simp only [finitePathHolonomy, List.foldl_map, finiteReflectConfiguration_signedValue]
+theorem finitePlaquetteHolonomy_reflect_path (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (x : FiniteOrigin k t) (d e : FiniteDirection) (h : d ≠ e) :
+    finitePlaquetteHolonomy k t (finiteReflectConfiguration k t r u) x d e h =
+      finitePathHolonomy k t u ((finitePlaquette k t x d e h).map (finiteReflectSignedLink k t r)) :=
+  finitePathHolonomy_reflect k t r u (finitePlaquette k t x d e h)
+theorem finiteSiteConfigurationReflection_involutive (k : Fin 3 → Nat) (t : Nat) :
+    Function.Involutive (finiteReflectConfiguration k t (finiteTimeReflectSite t)) :=
+  finiteReflectConfiguration_involutive k t _ (finiteTimeReflectSite_involutive t)
+    (finiteTimeReflectSite_reverse_next t)
+theorem finiteLinkConfigurationReflection_involutive (k : Fin 3 → Nat) (t : Nat) :
+    Function.Involutive (finiteReflectConfiguration k t (finiteTimeReflectLink t)) :=
+  finiteReflectConfiguration_involutive k t _ (finiteTimeReflectLink_involutive t)
+    (finiteTimeReflectLink_reverse_next t)
+#print axioms finiteReflectConfiguration_involutive
+#print axioms finiteReflectConfiguration_signedValue
+#print axioms finitePathHolonomy_reflect
+#print axioms finitePlaquetteHolonomy_reflect_path
+#print axioms finiteSiteConfigurationReflection_involutive
+#print axioms finiteLinkConfigurationReflection_involutive
+end MassGapArchive.ConstructedDomain
+
+
+
+/-! FIN-C03.RP02c.1: exact reflected holonomy reanchoring for the
+canonical spatial-spatial and spatial-temporal plaquette orientations.
+No trace/action invariance, half-support factorization or positivity yet. -/
+namespace MassGapArchive.ConstructedDomain
+theorem finitePlaquetteHolonomy_reflect_spatial (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (x : FiniteOrigin k t) (i j : Fin 3)
+    (h : (Sum.inl i : FiniteDirection) ≠ Sum.inl j) :
+    finitePlaquetteHolonomy k t (finiteReflectConfiguration k t r u) x (.inl i) (.inl j) h =
+      finitePlaquetteHolonomy k t u (finiteReflectOrigin k t r x) (.inl i) (.inl j) h := by
+  rcases x with ⟨time, space⟩
+  rfl
+
+/-- Mixed plaquettes are reanchored at the reflected original temporal endpoint.
+Their ordered loop after reflection is the conjugate of the inverse canonical loop. -/
+theorem finitePlaquetteHolonomy_reflect_mixed (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t)
+    (hrev : ∀ x, finiteTimeNext t (r (finiteTimeNext t x)) = r x)
+    (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (x : FiniteOrigin k t) (i : Fin 3) (v : Unit)
+    (h : (Sum.inl i : FiniteDirection) ≠ Sum.inr v) :
+    let y := finiteReflectOrigin k t r (finiteNext k t x (.inr v))
+    let D := u (y, .inr v)
+    finitePlaquetteHolonomy k t (finiteReflectConfiguration k t r u) x (.inl i) (.inr v) h =
+      D⁻¹ * (finitePlaquetteHolonomy k t u y (.inl i) (.inr v) h)⁻¹ * D := by
+  rcases x with ⟨time, space⟩
+  simp [finitePlaquetteHolonomy, finitePlaquette, finiteReflectConfiguration,
+    finiteReflectRawLink, finiteReflectOrigin, finiteNext, hrev, mul_inv_rev, mul_assoc]
+#print axioms finitePlaquetteHolonomy_reflect_spatial
+#print axioms finitePlaquetteHolonomy_reflect_mixed
+end MassGapArchive.ConstructedDomain
+
+/-! FIN-C03.RP02c.2: normalized real trace/defect invariance under
+the verified reanchoring, plus actual finite anchor involutions. -/
+namespace MassGapArchive.ConstructedDomain
+theorem finiteSU2_trace_re_inv (H : FiniteGaugeGroup) :
+    (Matrix.trace ((H⁻¹ : FiniteGaugeGroup) : Matrix (Fin 2) (Fin 2) ℂ)).re =
+      (Matrix.trace (H : Matrix (Fin 2) (Fin 2) ℂ)).re := by
+  change (Matrix.trace (Matrix.conjTranspose (H : Matrix (Fin 2) (Fin 2) ℂ))).re = _
+  rw [Matrix.trace_conjTranspose]
+  rfl
+
+theorem finiteSU2_trace_conj (G H : FiniteGaugeGroup) :
+    Matrix.trace ((G * H * G⁻¹ : FiniteGaugeGroup) : Matrix (Fin 2) (Fin 2) ℂ) =
+      Matrix.trace (H : Matrix (Fin 2) (Fin 2) ℂ) := by
+  calc
+    Matrix.trace ((G * H * G⁻¹ : FiniteGaugeGroup) : Matrix (Fin 2) (Fin 2) ℂ) =
+        Matrix.trace ((G⁻¹ * (G * H) : FiniteGaugeGroup) : Matrix (Fin 2) (Fin 2) ℂ) :=
+      Matrix.trace_mul_comm _ _
+    _ = Matrix.trace (H : Matrix (Fin 2) (Fin 2) ℂ) := by rw [inv_mul_cancel_left]
+theorem finiteReflectOrigin_involutive (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (hr : Function.Involutive r) :
+    Function.Involutive (finiteReflectOrigin k t r) := by
+  intro x
+  rcases x with ⟨j,z⟩
+  simp [finiteReflectOrigin, hr j]
+theorem finiteReflectMixedAnchor_involutive (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (hr : Function.Involutive r)
+    (hrev : ∀ x, finiteTimeNext t (r (finiteTimeNext t x)) = r x) (v : Unit) :
+    Function.Involutive (fun x : FiniteOrigin k t =>
+      finiteReflectOrigin k t r (finiteNext k t x (.inr v))) := by
+  intro x
+  rcases x with ⟨j,z⟩
+  simp [finiteReflectOrigin, finiteNext, hrev j, hr j]
+
+theorem finitePlaquetteDefect_reflect_mixed (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t)
+    (hrev : ∀ x, finiteTimeNext t (r (finiteTimeNext t x)) = r x)
+    (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (x : FiniteOrigin k t) (i : Fin 3) (v : Unit)
+    (h : (Sum.inl i : FiniteDirection) ≠ Sum.inr v) :
+    finitePlaquetteDefect k t (finiteReflectConfiguration k t r u) x (.inl i) (.inr v) h =
+      finitePlaquetteDefect k t u (finiteReflectOrigin k t r (finiteNext k t x (.inr v))) (.inl i) (.inr v) h := by
+  unfold finitePlaquetteDefect
+  rw [finitePlaquetteHolonomy_reflect_mixed k t r hrev]
+  let D := u (finiteReflectOrigin k t r (finiteNext k t x (.inr v)), .inr v)
+  let H := finitePlaquetteHolonomy k t u (finiteReflectOrigin k t r (finiteNext k t x (.inr v))) (.inl i) (.inr v) h
+  have hc := finiteSU2_trace_conj D⁻¹ H⁻¹
+  rw [inv_inv] at hc
+  change 1 - (Matrix.trace ((D⁻¹ * H⁻¹ * D : FiniteGaugeGroup) : Matrix (Fin 2) (Fin 2) ℂ)).re / 2 = 1 - (Matrix.trace (H : Matrix (Fin 2) (Fin 2) ℂ)).re / 2
+  rw [hc, finiteSU2_trace_re_inv]
+#print axioms finiteSU2_trace_re_inv
+#print axioms finiteSU2_trace_conj
+#print axioms finiteReflectOrigin_involutive
+#print axioms finiteReflectMixedAnchor_involutive
+#print axioms finitePlaquetteDefect_reflect_mixed
+end MassGapArchive.ConstructedDomain
+
+/-! FIN-C03.RP02c.3 exact sum over reflected anchors in the actual action. -/
+namespace MassGapArchive.ConstructedDomain
+theorem finitePlaquetteDefect_reflect_spatial (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (x : FiniteOrigin k t) (i j : Fin 3)
+    (h : (Sum.inl i : FiniteDirection) ≠ Sum.inl j) :
+    finitePlaquetteDefect k t (finiteReflectConfiguration k t r u) x (.inl i) (.inl j) h =
+      finitePlaquetteDefect k t u (finiteReflectOrigin k t r x) (.inl i) (.inl j) h := by
+  unfold finitePlaquetteDefect
+  rw [finitePlaquetteHolonomy_reflect_spatial]
+theorem finitePlaquetteDefect_reflect_pair_sum (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (hr : Function.Involutive r)
+    (hrev : ∀ x, finiteTimeNext t (r (finiteTimeNext t x)) = r x)
+    (u : FiniteRawLink k t → FiniteGaugeGroup)
+    (d e : FiniteDirection) (h : finiteDirectionRank d < finiteDirectionRank e) :
+    (∑ x : FiniteOrigin k t, finitePlaquetteDefect k t (finiteReflectConfiguration k t r u) x d e
+      (fun he => (Nat.ne_of_lt h) (congrArg finiteDirectionRank he))) =
+    ∑ x : FiniteOrigin k t, finitePlaquetteDefect k t u x d e
+      (fun he => (Nat.ne_of_lt h) (congrArg finiteDirectionRank he)) := by
+  cases d with
+  | inl i =>
+    cases e with
+    | inl j =>
+      apply Fintype.sum_bijective _ (finiteReflectOrigin_involutive k t r hr).bijective
+      intro x
+      exact finitePlaquetteDefect_reflect_spatial k t r u x i j _
+    | inr v =>
+      apply Fintype.sum_bijective _ (finiteReflectMixedAnchor_involutive k t r hr hrev v).bijective
+      intro x
+      exact finitePlaquetteDefect_reflect_mixed k t r hrev u x i v _
+  | inr v =>
+    cases e with
+    | inl j =>
+      have hj := j.isLt
+      simp only [finiteDirectionRank] at h
+      omega
+    | inr w =>
+      simp only [finiteDirectionRank] at h
+      omega
+theorem finiteWilsonAction_reflect (k : Fin 3 → Nat) (t : Nat)
+    (r : FiniteTime t → FiniteTime t) (hr : Function.Involutive r)
+    (hrev : ∀ x, finiteTimeNext t (r (finiteTimeNext t x)) = r x)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) :
+    finiteWilsonAction k t (finiteReflectConfiguration k t r u) =
+      finiteWilsonAction k t u := by
+  unfold finiteWilsonAction
+  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)]
+  symm
+  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)]
+  symm
+  apply Finset.sum_congr rfl
+  intro d _
+  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)]
+  symm
+  rw [Finset.sum_comm (s := Finset.univ) (t := Finset.univ)]
+  symm
+  apply Finset.sum_congr rfl
+  intro e _
+  by_cases h : finiteDirectionRank d < finiteDirectionRank e
+  · simp only [dite_eq_left h]
+    exact finitePlaquetteDefect_reflect_pair_sum k t r hr hrev u d e h
+  · simp only [dite_eq_right h]
+theorem finiteSiteWilsonAction_reflect (k : Fin 3 → Nat) (t : Nat)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) :
+    finiteWilsonAction k t (finiteReflectConfiguration k t (finiteTimeReflectSite t) u) =
+      finiteWilsonAction k t u :=
+  finiteWilsonAction_reflect k t _ (finiteTimeReflectSite_involutive t)
+    (finiteTimeReflectSite_reverse_next t) u
+#print axioms finitePlaquetteDefect_reflect_spatial
+#print axioms finitePlaquetteDefect_reflect_pair_sum
+#print axioms finiteWilsonAction_reflect
+#print axioms finiteSiteWilsonAction_reflect
+end MassGapArchive.ConstructedDomain
+
+namespace MassGapArchive.ConstructedDomain
+theorem finiteWilsonWeight_reflect (k : Fin 3 → Nat) (t : Nat) (β : ℝ)
+    (r : FiniteTime t → FiniteTime t) (hr : Function.Involutive r)
+    (hrev : ∀ x, finiteTimeNext t (r (finiteTimeNext t x)) = r x)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) :
+    finiteWilsonWeight k t β (finiteReflectConfiguration k t r u) = finiteWilsonWeight k t β u := by
+  unfold finiteWilsonWeight
+  rw [finiteWilsonAction_reflect k t r hr hrev]
+theorem finiteSiteWilsonWeight_reflect (k : Fin 3 → Nat) (t : Nat) (β : ℝ)
+    (u : FiniteRawLink k t → FiniteGaugeGroup) :
+    finiteWilsonWeight k t β (finiteReflectConfiguration k t (finiteTimeReflectSite t) u) =
+      finiteWilsonWeight k t β u :=
+  finiteWilsonWeight_reflect k t β _ (finiteTimeReflectSite_involutive t)
+    (finiteTimeReflectSite_reverse_next t) u
+#print axioms finiteWilsonWeight_reflect
+#print axioms finiteSiteWilsonWeight_reflect
 end MassGapArchive.ConstructedDomain
 
 #massgapAuditAll
