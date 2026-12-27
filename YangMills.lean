@@ -8945,4 +8945,23 @@ theorem finiteSiteMirror_of_negative (k : Fin 3 → Nat) (t : Nat) (l : FiniteRa
 #print axioms finiteSiteMirror_of_negative
 end AxiomWilsonStationaryCandidate
 
+
+namespace AxiomWilsonStationaryCandidate
+open MassGapArchive.ConstructedDomain
+set_option maxHeartbeats 100000 in
+set_option profiler true in
+theorem finiteSiteMirrorPositive_side (k : Fin 3 → Nat) (t : Nat) (l : FiniteSitePositiveIndex k t) : finiteSiteLinkSide k t (finiteReflectRawLink k t (finiteTimeReflectSite t) l.1.1) = .negative := by
+  grind [finiteSitePositiveIndex_side, finiteSiteMirror_of_positive]
+#print axioms finiteSiteMirrorPositive_side
+end AxiomWilsonStationaryCandidate
+
+namespace AxiomWilsonStationaryCandidate
+open MassGapArchive.ConstructedDomain
+set_option maxHeartbeats 100000 in
+set_option profiler true in
+theorem finiteSiteMirrorNegative_side (k : Fin 3 → Nat) (t : Nat) (l : FiniteSiteNegativeIndex k t) : finiteSiteLinkSide k t (finiteReflectRawLink k t (finiteTimeReflectSite t) l.1.1) = .positive := by
+  grind [finiteSiteNegativeIndex_side, finiteSiteMirror_of_negative]
+#print axioms finiteSiteMirrorNegative_side
+end AxiomWilsonStationaryCandidate
+
 #massgapAuditAll
