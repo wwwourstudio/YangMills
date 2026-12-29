@@ -12404,4 +12404,2451 @@ theorem average_influence {H₁ H₂ f : G → ℝ} (h₁ : Measurable H₁) (h�
 #print axioms average_influence
 end
 end AxiomWilsonStationaryCandidate.OneSiteGibbs
+/-! P2.DOB Dobrushin contraction for finite Gibbs systems with a boundary parameter, with
+spatially weighted oscillations. All constants are independent of the number of sites. -/
+namespace AxiomWilsonStationaryCandidate.OneSiteGibbs
+open MeasureTheory Filter Topology
+noncomputable section
+section Incidence
+variable {I P : Type*}
+open Classical in
+/-- Incidence indicator. -/
+def inc (pos : P → Fin 4 → Option I) (p : P) (i : I) : ℝ := if ∃ m, pos p m = some i then 1 else 0
+
+theorem inc_nonneg {pos : P → Fin 4 → Option I} (p : P) (i : I) : 0 ≤ inc pos p i := by
+  unfold inc
+  split_ifs <;> norm_num
+
+theorem inc_le_one {pos : P → Fin 4 → Option I} (p : P) (i : I) : inc pos p i ≤ 1 := by
+  unfold inc
+  split_ifs <;> norm_num
+
+theorem sum_inc_le [Fintype I] [DecidableEq I] {pos : P → Fin 4 → Option I} (p : P) : ∑ i, inc pos p i ≤ 4 := by
+  have h : ∀ i, inc pos p i ≤ ∑ m : Fin 4, if pos p m = some i then (1 : ℝ) else 0 := by
+    intro i
+    unfold inc
+    split_ifs with h
+    · obtain ⟨m, hm⟩ := h
+      refine le_trans (by rw [ite_eq_left hm]) (Finset.single_le_sum
+        (f := fun m : Fin 4 => if pos p m = some i then (1 : ℝ) else 0)
+        (fun m _ => by split_ifs <;> norm_num) (Finset.mem_univ m))
+    · exact Finset.sum_nonneg (fun m _ => by split_ifs <;> norm_num)
+  refine (Finset.sum_le_sum (fun i _ => h i)).trans ?_
+  rw [Finset.sum_comm]
+  have h1 : ∀ m : Fin 4, ∑ i, (if pos p m = some i then (1 : ℝ) else 0) ≤ 1 := by
+    intro m
+    cases hm : pos p m with
+    | none => simp
+    | some j => simp
+  refine (Finset.sum_le_sum (fun m _ => h1 m)).trans ?_
+  simp
+
+end Incidence
+
+variable {G : Type*} [MeasurableSpace G] (ν : Measure G) [IsProbabilityMeasure ν]
+
+theorem mul_weight_integrable {H f : G → ℝ} (hH : Measurable H) (hf : Measurable f) {C M : ℝ}
+    (hC : ∀ g, |H g| ≤ C) (hM : ∀ g, |f g| ≤ M) :
+    Integrable (fun g => f g * Real.exp (-H g)) ν :=
+  (weight_integrable ν hH hC).bdd_mul (c := M) hf.aestronglyMeasurable
+    (Filter.Eventually.of_forall hM)
+
+/-- Averages are monotone in sup norm. -/
+theorem average_sub_le {H f₁ f₂ : G → ℝ} (hH : Measurable H) {C M : ℝ} (hC : ∀ g, |H g| ≤ C)
+    (h₁ : Measurable f₁) (h₂ : Measurable f₂) (hM₁ : ∀ g, |f₁ g| ≤ M) (hM₂ : ∀ g, |f₂ g| ≤ M)
+    {e : ℝ} (he : ∀ g, |f₁ g - f₂ g| ≤ e) : |average ν H f₁ - average ν H f₂| ≤ e := by
+  have hp := partition_pos ν hH hC
+  have hw := weight_integrable ν hH hC
+  unfold average
+  rw [← sub_div, ← integral_sub (mul_weight_integrable ν hH h₁ hC hM₁)
+    (mul_weight_integrable ν hH h₂ hC hM₂), abs_div, abs_of_pos hp, div_le_iff₀ hp]
+  unfold partition
+  rw [← integral_const_mul]
+  have hb : ∀ g, ‖f₁ g * Real.exp (-H g) - f₂ g * Real.exp (-H g)‖ ≤ e * Real.exp (-H g) := by
+    intro g
+    rw [← sub_mul, norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, Real.abs_exp]
+    exact mul_le_mul_of_nonneg_right (he g) (Real.exp_pos _).le
+  exact norm_integral_le_of_norm_le (hw.const_mul e) (Filter.Eventually.of_forall hb)
+
+theorem average_const {H : G → ℝ} (hH : Measurable H) {C : ℝ} (hC : ∀ g, |H g| ≤ C) (c : ℝ) :
+    average ν H (fun _ => c) = c := by
+  unfold average
+  rw [integral_const_mul]
+  exact mul_div_cancel_right₀ c (partition_pos ν hH hC).ne'
+
+theorem average_near {H f : G → ℝ} (hH : Measurable H) {C M : ℝ} (hC : ∀ g, |H g| ≤ C)
+    (hf : Measurable f) (hM : ∀ g, |f g| ≤ M) {c e : ℝ} (hc : |c| ≤ M)
+    (he : ∀ g, |f g - c| ≤ e) : |average ν H f - c| ≤ e := by
+  have h := average_sub_le ν hH hC hf measurable_const hM (fun _ => hc) he
+  rwa [average_const ν hH hC] at h
+
+theorem average_abs_le {H f : G → ℝ} (hH : Measurable H) {C M : ℝ} (hC : ∀ g, |H g| ≤ C)
+    (hf : Measurable f) (hM : ∀ g, |f g| ≤ M) : |average ν H f| ≤ M := by
+  have hG : Nonempty G := nonempty_of_isProbabilityMeasure ν
+  have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM hG.some)
+  have h := average_near ν hH hC hf hM (c := 0) (by simpa using hM0) (by simpa using hM)
+  simpa using h
+
+variable {I : Type*} [Fintype I] [DecidableEq I]
+
+omit [Fintype I] in
+theorem update_measurable (i : I) :
+    Measurable (fun q : (I → G) × G => Function.update q.1 i q.2) := by
+  refine Measurable.of_eval (fun j => ?_)
+  by_cases h : j = i
+  · subst h
+    simpa using measurable_snd
+  · simp only [Function.update_of_ne h]
+    exact (measurable_pi_apply j).comp measurable_fst
+
+/-- Resampling one coordinate preserves the product measure. -/
+theorem update_preserving (i : I) :
+    MeasurePreserving (fun q : (I → G) × G => Function.update q.1 i q.2)
+      ((Measure.pi (fun _ : I => ν)).prod ν) (Measure.pi (fun _ : I => ν)) := by
+  refine ⟨update_measurable i, (Measure.pi_eq (fun s hs => ?_)).symm⟩
+  rw [Measure.map_apply (update_measurable i) (MeasurableSet.univ_pi hs)]
+  have hp : (fun q : (I → G) × G => Function.update q.1 i q.2) ⁻¹' (Set.univ.pi s) =
+      (Set.univ.pi (Function.update s i Set.univ)) ×ˢ s i := by
+    ext q
+    simp only [Set.mem_preimage, Set.mem_univ_pi, Set.mem_prod]
+    constructor
+    · intro h
+      refine ⟨fun j => ?_, by simpa using h i⟩
+      by_cases hj : j = i
+      · subst hj
+        simp
+      · simpa [Function.update_of_ne hj] using h j
+    · rintro ⟨h1, h2⟩ j
+      by_cases hj : j = i
+      · subst hj
+        simpa using h2
+      · simpa [Function.update_of_ne hj] using h1 j
+  rw [hp, Measure.prod_prod, Measure.pi_pi, ← Finset.mul_prod_erase _ _ (Finset.mem_univ i),
+    ← Finset.mul_prod_erase Finset.univ (fun j => ν (s j)) (Finset.mem_univ i)]
+  simp only [Function.update_self, measure_univ, one_mul]
+  rw [mul_comm]
+  congr 1
+  refine Finset.prod_congr rfl (fun j hj => ?_)
+  rw [Function.update_of_ne (Finset.ne_of_mem_erase hj)]
+
+/-- Heat-bath resampling of site `i`. -/
+def resample (H f : (I → G) → ℝ) (i : I) (u : I → G) : ℝ :=
+  average ν (fun g => H (Function.update u i g)) (fun g => f (Function.update u i g))
+
+omit [Fintype I] in
+theorem section_measurable {f : (I → G) → ℝ} (hf : Measurable f) (i : I) (u : I → G) :
+    Measurable (fun g => f (Function.update u i g)) :=
+  hf.comp ((update_measurable i).comp (measurable_const.prodMk measurable_id))
+
+omit [Fintype I] in
+theorem resample_measurable {H f : (I → G) → ℝ} (hH : Measurable H) (hf : Measurable f) (i : I) :
+    Measurable (resample ν H f i) := by
+  have e : Measurable (fun q : (I → G) × G => Real.exp (-H (Function.update q.1 i q.2))) :=
+    Real.measurable_exp.comp (hH.comp (update_measurable i)).neg
+  have h1 := (StronglyMeasurable.integral_prod_right' (ν := ν)
+    ((hf.comp (update_measurable i)).mul e).stronglyMeasurable).measurable
+  have h2 := (StronglyMeasurable.integral_prod_right' (ν := ν) e.stronglyMeasurable).measurable
+  exact h1.div h2
+
+/-- The Gibbs average is invariant under heat-bath resampling. -/
+theorem average_resample {H f : (I → G) → ℝ} (hH : Measurable H) (hf : Measurable f) {C M : ℝ}
+    (hC : ∀ u, |H u| ≤ C) (hM : ∀ u, |f u| ≤ M) (i : I) :
+    average (Measure.pi (fun _ : I => ν)) H (resample ν H f i) =
+      average (Measure.pi (fun _ : I => ν)) H f := by
+  have key : ∀ F : (I → G) → ℝ, Measurable F → (∀ u, |F u| ≤ M) →
+      ∫ u, F u * Real.exp (-H u) ∂Measure.pi (fun _ : I => ν) =
+      ∫ u, ∫ g, F (Function.update u i g) * Real.exp (-H (Function.update u i g)) ∂ν
+        ∂Measure.pi (fun _ : I => ν) := by
+    intro F hF hFM
+    have hi := mul_weight_integrable (Measure.pi (fun _ : I => ν)) hH hF hC hFM
+    have hp := update_preserving ν i
+    have h1 := hp.integrable_comp_of_integrable hi
+    conv_lhs => rw [← hp.map_eq]
+    rw [integral_map hp.measurable.aemeasurable (by rw [hp.map_eq]; exact hi.aestronglyMeasurable)]
+    exact integral_prod _ h1
+  have hRM : ∀ u, |resample ν H f i u| ≤ M := fun u =>
+    average_abs_le ν (section_measurable hH i u) (fun g => hC _) (section_measurable hf i u)
+      (fun g => hM _)
+  unfold average
+  rw [key _ (resample_measurable ν hH hf i) hRM, key _ hf hM]
+  congr 1
+  refine integral_congr_ae (Filter.Eventually.of_forall (fun u => ?_))
+  have hid : ∀ g, resample ν H f i (Function.update u i g) = resample ν H f i u := by
+    intro g
+    unfold resample
+    simp only [Function.update_idem]
+  simp only [hid]
+  rw [integral_const_mul]
+  have hp := partition_pos ν (section_measurable hH i u) (fun g => hC _)
+  exact div_mul_cancel₀ _ hp.ne'
+
+omit [MeasurableSpace G] in
+/-- Site-wise oscillation bounds control the total oscillation. -/
+theorem total_oscillation {f : (I → G) → ℝ} {D : I → ℝ}
+    (hD : ∀ u i g, |f (Function.update u i g) - f u| ≤ D i) (u v : I → G) :
+    |f v - f u| ≤ ∑ i, D i := by
+  classical
+  have h : ∀ s : Finset I, |f (s.piecewise v u) - f u| ≤ ∑ i ∈ s, D i := by
+    intro s
+    induction s using Finset.induction_on with
+    | empty => simp
+    | insert i s hi ih =>
+      rw [Finset.piecewise_insert, Finset.sum_insert hi]
+      have h1 := hD (s.piecewise v u) i (v i)
+      have h2 := abs_sub_le (f (Function.update (s.piecewise v u) i (v i)))
+        (f (s.piecewise v u)) (f u)
+      linarith
+  simpa using h Finset.univ
+
+variable {A : Type*}
+
+/-- Oscillation profile of a family of functions of a boundary parameter and a configuration. -/
+structure Osc (F : A → (I → G) → ℝ) (D₀ : ℝ) (D : I → ℝ) : Prop where
+  site : ∀ a u i g, |F a (Function.update u i g) - F a u| ≤ D i
+  bdry : ∀ a a' u, |F a u - F a' u| ≤ D₀
+
+section Contraction
+variable {H : A → (I → G) → ℝ} (hH : ∀ a, Measurable (H a)) {C : ℝ} (hC : ∀ a u, |H a u| ≤ C)
+  {d : I → I → ℝ} {d₀ : I → ℝ}
+  (hd : ∀ a u i j, j ≠ i → ∀ h g g',
+    (H a (Function.update (Function.update u j h) i g) - H a (Function.update u i g)) -
+    (H a (Function.update (Function.update u j h) i g') - H a (Function.update u i g')) ≤ d i j)
+  (hd₀ : ∀ a a' u i g g', (H a (Function.update u i g) - H a' (Function.update u i g)) -
+    (H a (Function.update u i g') - H a' (Function.update u i g')) ≤ d₀ i)
+
+omit [Fintype I] in
+include hH hC hd hd₀ in
+/-- Resampling site `i` erases its oscillation and spreads it with the influence constants. -/
+theorem resample_osc {F : A → (I → G) → ℝ} (hF : ∀ a, Measurable (F a)) {M : ℝ}
+    (hM : ∀ a u, |F a u| ≤ M) {D₀ : ℝ} {D : I → ℝ} (hO : Osc F D₀ D) (i : I) :
+    Osc (fun a => resample ν (H a) (F a) i) (D₀ + (Real.exp (d₀ i) - 1) * D i)
+      (fun j => if j = i then 0 else D j + (Real.exp (d i j) - 1) * D i) := by
+  constructor
+  · intro a u j h
+    by_cases hj : j = i
+    · subst hj
+      simp only [ite_true]
+      unfold resample
+      simp only [Function.update_idem, sub_self, abs_zero, le_refl]
+    · simp only [hj, ite_false]
+      have h1 := average_sub_le ν
+        (section_measurable (hH a) i (Function.update u j h)) (fun g => hC a _)
+        (section_measurable (hF a) i (Function.update u j h))
+        (section_measurable (hF a) i u) (fun g => hM a _) (fun g => hM a _) (e := D j)
+        (fun g => by
+          rw [Function.update_comm hj]
+          exact hO.site a _ j h)
+      have h2 := average_influence ν
+        (section_measurable (hH a) i (Function.update u j h)) (section_measurable (hH a) i u)
+        (section_measurable (hF a) i u) (fun g => hC a _) (fun g => hC a _)
+        (hd a u i j hj h) (c := F a u) (s := D i) (fun g => hO.site a u i g)
+      have h3 := abs_sub_le (resample ν (H a) (F a) i (Function.update u j h))
+        (average ν (fun g => H a (Function.update (Function.update u j h) i g))
+          (fun g => F a (Function.update u i g))) (resample ν (H a) (F a) i u)
+      refine h3.trans ((add_le_add h1 h2).trans (le_of_eq ?_))
+      ring
+  · intro a a' u
+    have h1 := average_sub_le ν
+      (section_measurable (hH a) i u) (fun g => hC a _)
+      (section_measurable (hF a) i u)
+      (section_measurable (hF a') i u) (fun g => hM a _) (fun g => hM a' _) (e := D₀)
+      (fun g => hO.bdry a a' _)
+    have h2 := average_influence ν
+      (section_measurable (hH a) i u) (section_measurable (hH a') i u)
+      (section_measurable (hF a') i u) (fun g => hC a _) (fun g => hC a' _)
+      (hd₀ a a' u i) (c := F a' u) (s := D i) (fun g => hO.site a' u i g)
+    have h3 := abs_sub_le (resample ν (H a) (F a) i u)
+      (average ν (fun g => H a (Function.update u i g))
+        (fun g => F a' (Function.update u i g))) (resample ν (H a') (F a') i u)
+    refine h3.trans ((add_le_add h1 h2).trans (le_of_eq ?_))
+    ring
+
+/-- Uniformly random site resampling. -/
+def sweep (H F : (I → G) → ℝ) (u : I → G) : ℝ :=
+  (Fintype.card I : ℝ)⁻¹ * ∑ i, resample ν H F i u
+
+variable [Nonempty I] {w : I → ℝ} {w₀ α : ℝ} (hw : ∀ i, 0 < w i) (hw₀ : 0 < w₀)
+  (hα : α < 1) (hα₀ : 0 ≤ α) (hdn : ∀ i j, 0 ≤ d i j) (hdn₀ : ∀ i, 0 ≤ d₀ i)
+  (hdob : ∀ i, w₀ * (Real.exp (d₀ i) - 1) + ∑ j, w j * (Real.exp (d i j) - 1) ≤ α * w i)
+
+include hH hC hd hd₀ hw hw₀ hdn hdn₀ hdob in
+theorem sweep_step {F : A → (I → G) → ℝ} (hF : ∀ a, Measurable (F a)) {M : ℝ}
+    (hM : ∀ a u, |F a u| ≤ M) {D₀ : ℝ} {D : I → ℝ} (h₀ : 0 ≤ D₀) (hD : ∀ i, 0 ≤ D i)
+    (hO : Osc F D₀ D) :
+    ∃ (F' : A → (I → G) → ℝ) (D₀' : ℝ) (D' : I → ℝ), (∀ a, Measurable (F' a)) ∧
+      (∀ a u, |F' a u| ≤ M) ∧ 0 ≤ D₀' ∧ (∀ i, 0 ≤ D' i) ∧ Osc F' D₀' D' ∧
+      (∀ a, average (Measure.pi (fun _ : I => ν)) (H a) (F' a) =
+        average (Measure.pi (fun _ : I => ν)) (H a) (F a)) ∧
+      w₀ * D₀' + ∑ j, w j * D' j ≤ w₀ * D₀ + ∑ j, w j * D j -
+        (1 - α) / Fintype.card I * ∑ j, w j * D j ∧
+      ∑ j, w j * D' j ≤ (1 - (1 - α) / Fintype.card I) * ∑ j, w j * D j := by
+  have hN : (0 : ℝ) < Fintype.card I := Nat.cast_pos.mpr Fintype.card_pos
+  have hE : ∀ {x : ℝ}, 0 ≤ x → 0 ≤ Real.exp x - 1 := fun hx => sub_nonneg.mpr (Real.one_le_exp hx)
+  have hOi := fun i => resample_osc ν hH hC hd hd₀ hF hM hO i
+  have hRm : ∀ a i, Measurable (resample ν (H a) (F a) i) := fun a i =>
+    resample_measurable ν (hH a) (hF a) i
+  have hRM : ∀ a i u, |resample ν (H a) (F a) i u| ≤ M := fun a i u =>
+    average_abs_le ν (section_measurable (hH a) i u) (fun g => hC a _)
+      (section_measurable (hF a) i u) (fun g => hM a _)
+  -- averaging a uniform family of bounds
+  have hav : ∀ (x b : I → ℝ), (∀ i, |x i| ≤ b i) →
+      |(Fintype.card I : ℝ)⁻¹ * ∑ i, x i| ≤ (Fintype.card I : ℝ)⁻¹ * ∑ i, b i := by
+    intro x b h
+    rw [abs_mul, abs_of_pos (inv_pos.mpr hN)]
+    exact mul_le_mul_of_nonneg_left ((Finset.abs_sum_le_sum_abs _ _).trans
+      (Finset.sum_le_sum (fun i _ => h i))) (inv_pos.mpr hN).le
+  have hconst : ∀ x : ℝ, (Fintype.card I : ℝ)⁻¹ * ∑ _i : I, x = x := by
+    intro x
+    rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    field_simp
+  let D₀' : ℝ := (Fintype.card I : ℝ)⁻¹ * ∑ i, (D₀ + (Real.exp (d₀ i) - 1) * D i)
+  let D' : I → ℝ := fun j => (Fintype.card I : ℝ)⁻¹ *
+    ∑ i, (if j = i then 0 else D j + (Real.exp (d i j) - 1) * D i)
+  have hsumD : ∑ j, w j * D' j ≤ (Fintype.card I : ℝ)⁻¹ *
+      ((Fintype.card I - 1) * ∑ j, w j * D j + ∑ i, D i * ∑ j, w j * (Real.exp (d i j) - 1)) := by
+    have h1 : ∑ j, w j * D' j = (Fintype.card I : ℝ)⁻¹ *
+        ∑ j, ∑ i, w j * (if j = i then 0 else D j + (Real.exp (d i j) - 1) * D i) := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_congr rfl (fun j _ => ?_)
+      simp only [D', ← Finset.mul_sum]
+      ring
+    rw [h1]
+    refine mul_le_mul_of_nonneg_left ?_ (inv_pos.mpr hN).le
+    have h2 : ∀ j i, w j * (if j = i then 0 else D j + (Real.exp (d i j) - 1) * D i) ≤
+        (w j * D j - if j = i then w j * D j else 0) + D i * (w j * (Real.exp (d i j) - 1)) := by
+      intro j i
+      by_cases h : j = i
+      · simp only [h, ite_true, mul_zero, sub_self, zero_add]
+        exact mul_nonneg (hD i) (mul_nonneg (hw i).le (hE (hdn i i)))
+      · simp only [h, ite_false, sub_zero]
+        exact le_of_eq (by ring)
+    refine (Finset.sum_le_sum (fun j _ => Finset.sum_le_sum (fun i _ => h2 j i))).trans
+      (le_of_eq ?_)
+    simp only [Finset.sum_add_distrib, Finset.sum_sub_distrib, Finset.sum_ite_eq,
+      Finset.mem_univ, ite_true, Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+    rw [Finset.sum_comm (f := fun j i => D i * (w j * (Real.exp (d i j) - 1))), ← Finset.mul_sum]
+    simp only [← Finset.mul_sum]
+    ring
+  have hinf : ∑ i, D i * ∑ j, w j * (Real.exp (d i j) - 1) +
+      ∑ i, w₀ * ((Real.exp (d₀ i) - 1) * D i) ≤ α * ∑ j, w j * D j := by
+    rw [← Finset.sum_add_distrib, Finset.mul_sum]
+    refine Finset.sum_le_sum (fun i _ => ?_)
+    have := mul_le_mul_of_nonneg_left (hdob i) (hD i)
+    linarith
+  have hinf₀ : 0 ≤ ∑ i, w₀ * ((Real.exp (d₀ i) - 1) * D i) :=
+    Finset.sum_nonneg (fun i _ => mul_nonneg hw₀.le (mul_nonneg (hE (hdn₀ i)) (hD i)))
+  have hw0D : w₀ * D₀' = w₀ * D₀ +
+      (Fintype.card I : ℝ)⁻¹ * ∑ i, w₀ * ((Real.exp (d₀ i) - 1) * D i) := by
+    have : D₀' = D₀ + (Fintype.card I : ℝ)⁻¹ * ∑ i, (Real.exp (d₀ i) - 1) * D i := by
+      simp only [D₀', Finset.sum_add_distrib, mul_add, hconst]
+    rw [this, ← Finset.mul_sum]
+    ring
+  refine ⟨fun a => sweep ν (H a) (F a), D₀', D', fun a => ?_, fun a u => ?_, ?_, fun j => ?_,
+    ⟨fun a u j h => ?_, fun a a' u => ?_⟩, fun a => ?_, ?_, ?_⟩
+  · exact (Finset.measurable_fun_sum _ (fun i _ => hRm a i)).const_mul _
+  · exact (hav _ (fun _ => M) (fun i => hRM a i u)).trans (hconst M).le
+  · exact mul_nonneg (inv_pos.mpr hN).le (Finset.sum_nonneg (fun i _ =>
+      add_nonneg h₀ (mul_nonneg (hE (hdn₀ i)) (hD i))))
+  · refine mul_nonneg (inv_pos.mpr hN).le (Finset.sum_nonneg (fun i _ => ?_))
+    split_ifs
+    · exact le_rfl
+    · exact add_nonneg (hD j) (mul_nonneg (hE (hdn i j)) (hD i))
+  · unfold sweep
+    rw [← mul_sub, ← Finset.sum_sub_distrib]
+    exact hav _ _ (fun i => (hOi i).site a u j h)
+  · unfold sweep
+    rw [← mul_sub, ← Finset.sum_sub_distrib]
+    exact hav _ _ (fun i => (hOi i).bdry a a' u)
+  · have hi : ∀ i, Integrable (fun u => resample ν (H a) (F a) i u * Real.exp (-H a u))
+        (Measure.pi (fun _ : I => ν)) := fun i =>
+      mul_weight_integrable _ (hH a) (hRm a i) (hC a) (hRM a i)
+    have h1 : average (Measure.pi (fun _ : I => ν)) (H a) (sweep ν (H a) (F a)) =
+        (Fintype.card I : ℝ)⁻¹ * ∑ i, average (Measure.pi (fun _ : I => ν)) (H a)
+          (resample ν (H a) (F a) i) := by
+      unfold average
+      rw [← Finset.sum_div, ← integral_finsetSum _ (fun i _ => hi i), ← mul_div_assoc,
+        ← integral_const_mul]
+      congr 1
+      refine integral_congr_ae (Filter.Eventually.of_forall (fun u => ?_))
+      simp only [sweep, Finset.sum_mul, mul_assoc]
+    rw [h1]
+    simp only [average_resample ν (hH a) (hF a) (hC a) (hM a), hconst]
+  · rw [hw0D]
+    have h1 := mul_le_mul_of_nonneg_left hinf (inv_pos.mpr hN).le
+    have h2 : (Fintype.card I : ℝ)⁻¹ * ((Fintype.card I - 1) * ∑ j, w j * D j) +
+        (Fintype.card I : ℝ)⁻¹ * (α * ∑ j, w j * D j) =
+        ∑ j, w j * D j - (1 - α) / Fintype.card I * ∑ j, w j * D j := by
+      field_simp
+      ring
+    rw [mul_add] at h1 hsumD
+    linarith
+  · have h1 : ∑ i, D i * ∑ j, w j * (Real.exp (d i j) - 1) ≤ α * ∑ j, w j * D j := by linarith
+    have h2 := mul_le_mul_of_nonneg_left h1 (inv_pos.mpr hN).le
+    have h3 : (Fintype.card I : ℝ)⁻¹ * ((Fintype.card I - 1) * ∑ j, w j * D j) +
+        (Fintype.card I : ℝ)⁻¹ * (α * ∑ j, w j * D j) =
+        (1 - (1 - α) / Fintype.card I) * ∑ j, w j * D j := by
+      field_simp
+      ring
+    rw [mul_add] at hsumD
+    linarith
+
+include hH hC hd hd₀ hw hw₀ hα hα₀ hdn hdn₀ hdob in
+/-- **Dobrushin boundary decay.** The dependence of a Gibbs average on the boundary parameter is
+bounded by the weighted oscillation of the observable. No constant depends on the system size. -/
+theorem boundary_decay {f : (I → G) → ℝ} (hf : Measurable f) {M : ℝ} (hM : ∀ u, |f u| ≤ M)
+    {D : I → ℝ} (hD : ∀ i, 0 ≤ D i) (hO : ∀ u i g, |f (Function.update u i g) - f u| ≤ D i)
+    (a a' : A) :
+    w₀ * |average (Measure.pi (fun _ : I => ν)) (H a) f -
+      average (Measure.pi (fun _ : I => ν)) (H a') f| ≤ ∑ j, w j * D j := by
+  have hN : (1 : ℝ) ≤ Fintype.card I := Nat.one_le_cast.mpr Fintype.card_pos
+  set L := ∑ j, w j * D j with hL
+  set ρ := 1 - (1 - α) / Fintype.card I with hρ
+  have hL0 : 0 ≤ L := Finset.sum_nonneg (fun j _ => mul_nonneg (hw j).le (hD j))
+  have hq : 0 < (1 - α) / Fintype.card I := div_pos (by linarith) (by linarith)
+  have hq1 : (1 - α) / Fintype.card I ≤ 1 := (div_le_one (by linarith)).mpr (by linarith)
+  have hρ0 : 0 ≤ ρ := by linarith
+  have hρ1 : ρ < 1 := by linarith
+  have iter : ∀ m : ℕ, ∃ (F : A → (I → G) → ℝ) (E₀ : ℝ) (E : I → ℝ), (∀ a, Measurable (F a)) ∧
+      (∀ a u, |F a u| ≤ M) ∧ 0 ≤ E₀ ∧ (∀ i, 0 ≤ E i) ∧ Osc F E₀ E ∧
+      (∀ a, average (Measure.pi (fun _ : I => ν)) (H a) (F a) =
+        average (Measure.pi (fun _ : I => ν)) (H a) f) ∧
+      w₀ * E₀ + ∑ j, w j * E j ≤ L ∧ ∑ j, w j * E j ≤ ρ ^ m * L := by
+    intro m
+    induction m with
+    | zero =>
+      exact ⟨fun _ => f, 0, D, fun _ => hf, fun _ => hM, le_rfl, hD,
+        ⟨fun _ => hO, fun _ _ _ => by simp⟩, fun _ => rfl, by simp [hL], by simp [hL]⟩
+    | succ m ih =>
+      obtain ⟨F, E₀, E, h1, h2, h3, h4, h5, h6, h7, h8⟩ := ih
+      obtain ⟨F', E₀', E', k1, k2, k3, k4, k5, k6, k7, k8⟩ :=
+        sweep_step ν hH hC hd hd₀ hw hw₀ hdn hdn₀ hdob h1 h2 h3 h4 h5
+      have hE0 : 0 ≤ ∑ j, w j * E j := Finset.sum_nonneg (fun j _ => mul_nonneg (hw j).le (h4 j))
+      refine ⟨F', E₀', E', k1, k2, k3, k4, k5, fun a => (k6 a).trans (h6 a), ?_, ?_⟩
+      · have := mul_nonneg hq.le hE0
+        linarith
+      · refine k8.trans ((mul_le_mul_of_nonneg_left h8 hρ0).trans (le_of_eq ?_))
+        rw [pow_succ]
+        ring
+  have hG : Nonempty G := nonempty_of_isProbabilityMeasure ν
+  let u : I → G := fun _ => hG.some
+  let κ : ℝ := ∑ i, (w i)⁻¹
+  have hκ : 0 ≤ κ := Finset.sum_nonneg (fun i _ => (inv_pos.mpr (hw i)).le)
+  have hm : ∀ m : ℕ, w₀ * |average (Measure.pi (fun _ : I => ν)) (H a) f -
+      average (Measure.pi (fun _ : I => ν)) (H a') f| ≤ L + 2 * w₀ * κ * (ρ ^ m * L) := by
+    intro m
+    obtain ⟨F, E₀, E, h1, h2, h3, h4, h5, h6, h7, h8⟩ := iter m
+    have hE : ∑ i, E i ≤ κ * (ρ ^ m * L) := by
+      refine le_trans ?_ (mul_le_mul_of_nonneg_left h8 hκ)
+      rw [Finset.sum_mul]
+      refine Finset.sum_le_sum (fun i _ => ?_)
+      have h9 : w i * E i ≤ ∑ j, w j * E j := Finset.single_le_sum
+        (f := fun j => w j * E j) (fun j _ => mul_nonneg (hw j).le (h4 j)) (Finset.mem_univ i)
+      rw [inv_mul_eq_div, le_div_iff₀ (hw i)]
+      linarith
+    have near : ∀ b, |average (Measure.pi (fun _ : I => ν)) (H b) (F b) - F b u| ≤ ∑ i, E i :=
+      fun b => average_near _ (hH b) (hC b) (h1 b) (h2 b) (h2 b u)
+        (fun v => total_oscillation (h5.site b) u v)
+    rw [← h6 a, ← h6 a']
+    have t1 := near a
+    have t2 := near a'
+    have t3 := h5.bdry a a' u
+    have t4 : |average (Measure.pi (fun _ : I => ν)) (H a) (F a) -
+        average (Measure.pi (fun _ : I => ν)) (H a') (F a')| ≤ E₀ + 2 * ∑ i, E i := by
+      rw [abs_le] at *
+      constructor <;> linarith [t1.1, t1.2, t2.1, t2.2, t3.1, t3.2]
+    have hE0 : 0 ≤ ∑ j, w j * E j := Finset.sum_nonneg (fun j _ => mul_nonneg (hw j).le (h4 j))
+    have t5 := mul_le_mul_of_nonneg_left t4 hw₀.le
+    have t6 := mul_le_mul_of_nonneg_left hE hw₀.le
+    linarith
+  have hlim : Tendsto (fun m : ℕ => L + 2 * w₀ * κ * (ρ ^ m * L)) atTop (𝓝 L) := by
+    have := ((tendsto_pow_atTop_nhds_zero_of_lt_one hρ0 hρ1).mul_const L).const_mul (2 * w₀ * κ)
+    simpa using this.const_add L
+  exact ge_of_tendsto' hlim hm
+end Contraction
+#print axioms boundary_decay
+
+/-! Specialization to sums of bounded terms, each touching at most four sites. -/
+section Plaquettes
+variable [Nonempty I] {P : Type*} [Fintype P] {φ : P → A → (I → G) → ℝ}
+  (hφ : ∀ p a, Measurable (φ p a)) (hφ₀ : ∀ p a u, 0 ≤ φ p a u) (hφ₂ : ∀ p a u, φ p a u ≤ 2)
+  {pos : P → Fin 4 → Option I} {bd : P → Prop}
+  (hloc : ∀ p a u i g, (∀ m, pos p m ≠ some i) → φ p a (Function.update u i g) = φ p a u)
+  (hbd : ∀ p a a' u, ¬ bd p → φ p a u = φ p a' u)
+
+variable {q β r : ℝ} (hq : ∀ i, ∑ p, inc pos p i ≤ q) (hβ : 0 ≤ β) (hr : 0 < r) (hr1 : r ≤ 1)
+  (hsmall : 80 * q * β ≤ r) {w : I → ℝ} {w₀ : ℝ} (hw : ∀ i, 0 < w i) (hw₀ : 0 < w₀)
+  (hww : ∀ p m m' i j, pos p m = some i → pos p m' = some j → r * w j ≤ w i)
+  (hww₀ : ∀ p m i, bd p → pos p m = some i → r * w₀ ≤ w i)
+
+include hφ hφ₀ hφ₂ hloc hbd hq hβ hr hr1 hsmall hw hw₀ hww hww₀ in
+/-- **Volume-free decay for weak plaquette interactions.** If every site lies in at most `q`
+terms and `80 q β ≤ r`, boundary influence decays with the weights. -/
+theorem plaquette_boundary_decay {f : (I → G) → ℝ} (hf : Measurable f) {M : ℝ}
+    (hM : ∀ u, |f u| ≤ M) {D : I → ℝ} (hD : ∀ i, 0 ≤ D i)
+    (hO : ∀ u i g, |f (Function.update u i g) - f u| ≤ D i) (a a' : A) :
+    w₀ * |average (Measure.pi (fun _ : I => ν)) (fun u => β * ∑ p, φ p a u) f -
+      average (Measure.pi (fun _ : I => ν)) (fun u => β * ∑ p, φ p a' u) f| ≤
+      ∑ j, w j * D j := by
+  classical
+  let b : P → ℝ := fun p => if bd p then 1 else 0
+  have hb0 : ∀ p, 0 ≤ b p := fun p => by simp only [b]; split_ifs <;> norm_num
+  have hb1 : ∀ p, b p ≤ 1 := fun p => by simp only [b]; split_ifs <;> norm_num
+  let d : I → I → ℝ := fun i j => β * ∑ p, 4 * (inc pos p i * inc pos p j)
+  let d₀ : I → ℝ := fun i => β * ∑ p, 4 * (inc pos p i * b p)
+  have hi0 : ∀ p i, 0 ≤ inc pos p i := inc_nonneg
+  have hi1 : ∀ p i, inc pos p i ≤ 1 := inc_le_one
+  have hinc : ∀ {p i}, (¬ ∃ m, pos p m = some i) → inc pos p i = 0 := fun h => by
+    unfold inc; rw [ite_eq_right h]
+  have hinc1 : ∀ {p i}, (∃ m, pos p m = some i) → inc pos p i = 1 := fun h => by
+    unfold inc; rw [ite_eq_left h]
+  have hloc' : ∀ {p i}, (¬ ∃ m, pos p m = some i) → ∀ a u g,
+      φ p a (Function.update u i g) = φ p a u := fun h a u g =>
+    hloc _ a u _ g (fun m hm => h ⟨m, hm⟩)
+  have hdn : ∀ i j, 0 ≤ d i j := fun i j => mul_nonneg hβ (Finset.sum_nonneg (fun p _ =>
+    mul_nonneg (by norm_num) (mul_nonneg (hi0 p i) (hi0 p j))))
+  have hdn₀ : ∀ i, 0 ≤ d₀ i := fun i => mul_nonneg hβ (Finset.sum_nonneg (fun p _ =>
+    mul_nonneg (by norm_num) (mul_nonneg (hi0 p i) (hb0 p))))
+  have hbound : ∀ i (c : P → ℝ), (∀ p, 0 ≤ c p) → (∀ p, c p ≤ 1) →
+      β * ∑ p, 4 * (inc pos p i * c p) ≤ 1 := by
+    intro i c hc0 hc1
+    have h1 : ∑ p, 4 * (inc pos p i * c p) ≤ 4 * q := by
+      rw [← Finset.mul_sum]
+      refine mul_le_mul_of_nonneg_left (le_trans ?_ (hq i)) (by norm_num)
+      exact Finset.sum_le_sum (fun p _ => mul_le_of_le_one_right (hi0 p i) (hc1 p))
+    have h2 := mul_le_mul_of_nonneg_left h1 hβ
+    nlinarith
+  have hexp : ∀ x : ℝ, 0 ≤ x → x ≤ 1 → Real.exp x - 1 ≤ 2 * x := by
+    intro x h0 h1
+    have h := Real.abs_exp_sub_one_le (x := x) (by rwa [abs_of_nonneg h0])
+    rw [abs_of_nonneg h0] at h
+    exact (le_abs_self _).trans h
+  have hdob : ∀ i, w₀ * (Real.exp (d₀ i) - 1) + ∑ j, w j * (Real.exp (d i j) - 1) ≤
+      (1 / 2) * w i := by
+    intro i
+    have e₀ := hexp (d₀ i) (hdn₀ i) (hbound i b hb0 hb1)
+    have e₁ : ∀ j, Real.exp (d i j) - 1 ≤ 2 * d i j := fun j =>
+      hexp (d i j) (hdn i j) (hbound i (fun p => inc pos p j) (fun p => hi0 p j) (fun p => hi1 p j))
+    have t₀ : r * (w₀ * d₀ i) ≤ 4 * β * q * w i := by
+      have h : ∀ p, r * (w₀ * (4 * (inc pos p i * b p))) ≤ 4 * inc pos p i * w i := by
+        intro p
+        by_cases h1 : ∃ m, pos p m = some i
+        · by_cases h2 : bd p
+          · obtain ⟨m, hm⟩ := h1
+            have h3 := hww₀ p m i h2 hm
+            rw [hinc1 ⟨m, hm⟩]
+            simp only [b, ite_eq_left h2]
+            linarith
+          · rw [hinc1 h1]
+            simp only [b, ite_eq_right h2]
+            linarith [hw i]
+        · rw [hinc h1]
+          simp
+      calc r * (w₀ * d₀ i) = β * ∑ p, r * (w₀ * (4 * (inc pos p i * b p))) := by
+            simp only [d₀, Finset.mul_sum]
+            exact Finset.sum_congr rfl (fun p _ => by ring)
+        _ ≤ β * ∑ p, 4 * inc pos p i * w i :=
+            mul_le_mul_of_nonneg_left (Finset.sum_le_sum (fun p _ => h p)) hβ
+        _ = 4 * β * w i * ∑ p, inc pos p i := by
+            simp only [Finset.mul_sum]
+            exact Finset.sum_congr rfl (fun p _ => by ring)
+        _ ≤ 4 * β * w i * q := mul_le_mul_of_nonneg_left (hq i)
+            (mul_nonneg (mul_nonneg (by norm_num) hβ) (hw i).le)
+        _ = _ := by ring
+    have t₁ : r * ∑ j, w j * d i j ≤ 16 * β * q * w i := by
+      have h : ∀ p j, r * (w j * (4 * (inc pos p i * inc pos p j))) ≤
+          4 * inc pos p i * w i * inc pos p j := by
+        intro p j
+        by_cases h1 : ∃ m, pos p m = some i
+        · by_cases h2 : ∃ m, pos p m = some j
+          · obtain ⟨m, hm⟩ := h1
+            obtain ⟨m', hm'⟩ := h2
+            have h3 := hww p m m' i j hm hm'
+            rw [hinc1 ⟨m, hm⟩, hinc1 ⟨m', hm'⟩]
+            linarith
+          · rw [hinc h2]
+            simp
+        · rw [hinc h1]
+          simp
+      calc r * ∑ j, w j * d i j
+          = β * ∑ p, ∑ j, r * (w j * (4 * (inc pos p i * inc pos p j))) := by
+            rw [Finset.sum_comm]
+            simp only [d, Finset.mul_sum]
+            exact Finset.sum_congr rfl (fun j _ => Finset.sum_congr rfl (fun p _ => by ring))
+        _ ≤ β * ∑ p, ∑ j, 4 * inc pos p i * w i * inc pos p j :=
+            mul_le_mul_of_nonneg_left
+              (Finset.sum_le_sum (fun p _ => Finset.sum_le_sum (fun j _ => h p j))) hβ
+        _ ≤ β * ∑ p, 4 * inc pos p i * w i * 4 := by
+            refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum (fun p _ => ?_)) hβ
+            rw [← Finset.mul_sum]
+            exact mul_le_mul_of_nonneg_left (sum_inc_le p)
+              (mul_nonneg (mul_nonneg (by norm_num) (hi0 p i)) (hw i).le)
+        _ = 16 * β * w i * ∑ p, inc pos p i := by
+            simp only [Finset.mul_sum]
+            exact Finset.sum_congr rfl (fun p _ => by ring)
+        _ ≤ 16 * β * w i * q := mul_le_mul_of_nonneg_left (hq i)
+            (mul_nonneg (mul_nonneg (by norm_num) hβ) (hw i).le)
+        _ = _ := by ring
+    have s₀ := mul_le_mul_of_nonneg_left e₀ hw₀.le
+    have s₁ : ∑ j, w j * (Real.exp (d i j) - 1) ≤ 2 * ∑ j, w j * d i j := by
+      rw [Finset.mul_sum]
+      refine Finset.sum_le_sum (fun j _ => ?_)
+      have := mul_le_mul_of_nonneg_left (e₁ j) (hw j).le
+      linarith
+    have s₂ : r * (w₀ * (Real.exp (d₀ i) - 1) + ∑ j, w j * (Real.exp (d i j) - 1)) ≤
+        r * ((1 / 2) * w i) := by
+      have h1 := mul_le_mul_of_nonneg_left (add_le_add s₀ s₁) hr.le
+      have h2 := mul_le_mul_of_nonneg_right hsmall (hw i).le
+      linarith
+    exact le_of_mul_le_mul_left s₂ hr
+  have hHm : ∀ a, Measurable (fun u => β * ∑ p, φ p a u) := fun a =>
+    (Finset.measurable_fun_sum _ (fun p _ => hφ p a)).const_mul β
+  have hHb : ∀ a u, |β * ∑ p, φ p a u| ≤ β * ∑ _p : P, 2 := by
+    intro a u
+    rw [abs_of_nonneg (mul_nonneg hβ (Finset.sum_nonneg (fun p _ => hφ₀ p a u)))]
+    exact mul_le_mul_of_nonneg_left (Finset.sum_le_sum (fun p _ => hφ₂ p a u)) hβ
+  refine boundary_decay ν (H := fun a u => β * ∑ p, φ p a u) hHm hHb (d := d) (d₀ := d₀)
+    ?_ ?_ hw hw₀ (α := 1 / 2) (by norm_num) (by norm_num) hdn hdn₀ hdob hf hM hD hO a a'
+  · intro a u i j hij h g g'
+    simp only [d, ← mul_sub, ← Finset.sum_sub_distrib]
+    refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum (fun p _ => ?_)) hβ
+    by_cases h1 : ∃ m, pos p m = some i
+    · by_cases h2 : ∃ m, pos p m = some j
+      · rw [hinc1 h1, hinc1 h2]
+        have b1 := hφ₂ p a (Function.update (Function.update u j h) i g)
+        have b2 := hφ₀ p a (Function.update u i g)
+        have b3 := hφ₀ p a (Function.update (Function.update u j h) i g')
+        have b4 := hφ₂ p a (Function.update u i g')
+        linarith
+      · rw [hinc h2, Function.update_comm hij, Function.update_comm hij, hloc' h2, hloc' h2]
+        simp
+    · rw [hinc h1, hloc' h1, hloc' h1, hloc' h1, hloc' h1]
+      simp
+  · intro a a' u i g g'
+    simp only [d₀, ← mul_sub, ← Finset.sum_sub_distrib]
+    refine mul_le_mul_of_nonneg_left (Finset.sum_le_sum (fun p _ => ?_)) hβ
+    by_cases h1 : ∃ m, pos p m = some i
+    · by_cases h2 : bd p
+      · rw [hinc1 h1]
+        simp only [b, ite_eq_left h2]
+        have b1 := hφ₂ p a (Function.update u i g)
+        have b2 := hφ₀ p a' (Function.update u i g)
+        have b3 := hφ₀ p a (Function.update u i g')
+        have b4 := hφ₂ p a' (Function.update u i g')
+        linarith
+      · simp only [b, ite_eq_right h2]
+        rw [hbd p a a' _ h2, hbd p a a' _ h2]
+        simp
+    · rw [hinc h1, hloc' h1, hloc' h1, hloc' h1, hloc' h1]
+      simp
+end Plaquettes
+#print axioms plaquette_boundary_decay
+end
+end AxiomWilsonStationaryCandidate.OneSiteGibbs
+
+/-! P2.SLAB The actual Wilson weight on `n` consecutive time slabs, as a finite Gibbs system whose
+boundary parameter is the initial slice. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory TopologicalSpace MassGapArchive.ConstructedDomain Filter Topology
+open scoped ENNReal ComplexConjugate InnerProductSpace
+local instance : CompactSpace SU2 := su2_compactSpace
+local instance : IsTopologicalGroup SU2 := su2_topological_group
+local instance : SecondCountableTopology Mat2 :=
+  inferInstanceAs (SecondCountableTopology (Fin 2 → Fin 2 → ℂ))
+local instance : SecondCountableTopology SU2 :=
+  Topology.IsInducing.subtypeVal.secondCountableTopology
+noncomputable section
+local instance : MeasurableSpace SU2 := borel SU2
+local instance : BorelSpace SU2 := ⟨rfl⟩
+local instance : IsProbabilityMeasure su2NormalizedHaar := ⟨su2NormalizedHaar_univ⟩
+
+theorem spatialNext_injective (k : Fin 3 → Nat) (i : Fin 3) :
+    Function.Injective (fun x : SpatialSite k => spatialNext k x i) := by
+  intro x y h
+  funext j
+  by_cases hj : j = i
+  · subst hj
+    have h1 := congrArg Fin.val (congrFun h j)
+    simp only [spatialNext_at_value, Nat.succ_eq_add_one] at h1
+    have h2 : (x j).val ≡ (y j).val [MOD period k j] := Nat.ModEq.add_right_cancel' 1 h1
+    exact Fin.ext (Nat.ModEq.eq_of_lt_of_lt h2 (x j).isLt (y j).isLt)
+  · have h1 := congrFun h j
+    simpa only [spatialNext_other k _ i j hj] using h1
+
+/-- Links created in one time step: the new spatial slice and the temporal links leading to it. -/
+abbrev SlabSite (k : Fin 3 → Nat) := (SpatialSite k × Fin 3) ⊕ SpatialSite k
+abbrev SlabIndex (k : Fin 3 → Nat) (n : Nat) := Fin n × SlabSite k
+abbrev SlabConfig (k : Fin 3 → Nat) (n : Nat) := SlabIndex k n → SU2
+abbrev slabHaar (k : Fin 3 → Nat) (n : Nat) : Measure (SlabConfig k n) :=
+  Measure.pi (fun _ : SlabIndex k n => su2NormalizedHaar)
+
+/-- Slice `s` of a slab configuration; slice zero is the boundary slice. -/
+def slabSlice (k : Fin 3 → Nat) (n : Nat) (a : Omega k) (u : SlabConfig k n) :
+    Fin (n + 1) → Omega k := Fin.cons a (fun s l => u (s, .inl l))
+def slabTemporal (k : Fin 3 → Nat) (n : Nat) (u : SlabConfig k n) (s : Fin n) : TemporalSlice k :=
+  fun z => u (s, .inr z)
+
+def stepEnergy (k : Fin 3 → Nat) (a : Omega k) (V : TemporalSlice k) (b : Omega k) : ℝ :=
+  sliceAction k a / 2 + stepAction k a V b + sliceAction k b / 2
+
+def slabEnergy (k : Fin 3 → Nat) (n : Nat) (a : Omega k) (u : SlabConfig k n) : ℝ :=
+  ∑ s : Fin n, stepEnergy k (slabSlice k n a u s.castSucc) (slabTemporal k n u s)
+    (slabSlice k n a u s.succ)
+
+theorem slabSlice_measurable (k : Fin 3 → Nat) (n : Nat) (s : Fin (n + 1)) :
+    Measurable (fun q : Omega k × SlabConfig k n => slabSlice k n q.1 q.2 s) := by
+  refine Fin.cases ?_ (fun s => ?_) s
+  · exact measurable_fst
+  · exact Measurable.of_eval (fun l => (measurable_pi_apply (s, Sum.inl l)).comp measurable_snd)
+
+theorem stepEnergy_measurable (k : Fin 3 → Nat) :
+    Measurable (fun q : (Omega k × Omega k) × TemporalSlice k => stepEnergy k q.1.1 q.2 q.1.2) :=
+  ((((sliceAction_continuous k).measurable.comp (measurable_fst.comp measurable_fst)).div_const 2).add
+    (stepAction_continuous k).measurable).add
+    (((sliceAction_continuous k).measurable.comp (measurable_snd.comp measurable_fst)).div_const 2)
+
+theorem slabEnergy_measurable (k : Fin 3 → Nat) (n : Nat) :
+    Measurable (fun q : Omega k × SlabConfig k n => slabEnergy k n q.1 q.2) := by
+  unfold slabEnergy
+  refine Finset.measurable_fun_sum _ (fun s _ => ?_)
+  have h : Measurable (fun q : Omega k × SlabConfig k n => slabTemporal k n q.2 s) :=
+    Measurable.of_eval (fun z => (measurable_pi_apply (s, Sum.inr z)).comp measurable_snd)
+  have h1 := slabSlice_measurable k n s.castSucc
+  have h2 := slabSlice_measurable k n s.succ
+  generalize slabSlice k n = S at h1 h2 ⊢
+  have h3 : Measurable (fun q : Omega k × SlabConfig k n =>
+      ((S q.1 q.2 s.castSucc, S q.1 q.2 s.succ), slabTemporal k n q.2 s)) :=
+    Measurable.prodMk (Measurable.prodMk h1 h2) h
+  exact Measurable.comp
+    (g := fun q : (Omega k × Omega k) × TemporalSlice k => stepEnergy k q.1.1 q.2 q.1.2)
+    (f := fun q : Omega k × SlabConfig k n =>
+      ((S q.1 q.2 s.castSucc, S q.1 q.2 s.succ), slabTemporal k n q.2 s))
+    (stepEnergy_measurable k) h3
+
+theorem stepEnergy_nonneg (k : Fin 3 → Nat) (a : Omega k) (V : TemporalSlice k) (b : Omega k) :
+    0 ≤ stepEnergy k a V b := by
+  have h1 := (sliceAction_bounds k a).1
+  have h2 := (sliceAction_bounds k b).1
+  have h3 := (stepAction_bounds k a V b).1
+  unfold stepEnergy
+  linarith
+
+theorem slabEnergy_nonneg (k : Fin 3 → Nat) (n : Nat) (a : Omega k) (u : SlabConfig k n) :
+    0 ≤ slabEnergy k n a u := Finset.sum_nonneg (fun _ _ => stepEnergy_nonneg k _ _ _)
+
+/-- Prepend one time step to a slab configuration. -/
+def slabCons (k : Fin 3 → Nat) (n : Nat) (q : (Omega k × TemporalSlice k) × SlabConfig k n) :
+    SlabConfig k (n + 1) := fun i =>
+  Fin.cases (motive := fun _ => SU2) (Sum.elim q.1.1 q.1.2 i.2) (fun s => q.2 (s, i.2)) i.1
+
+theorem slabCons_measurable (k : Fin 3 → Nat) (n : Nat) : Measurable (slabCons k n) := by
+  refine Measurable.of_eval (fun i => ?_)
+  rcases i with ⟨s, x⟩
+  refine Fin.cases ?_ (fun s => ?_) s
+  · rcases x with l | z
+    · exact (measurable_pi_apply l).comp (measurable_fst.comp measurable_fst)
+    · exact (measurable_pi_apply z).comp (measurable_snd.comp measurable_fst)
+  · exact (measurable_pi_apply (s, x)).comp measurable_snd
+
+theorem slabCons_haar_preserving (k : Fin 3 → Nat) (n : Nat) :
+    MeasurePreserving (slabCons k n) (((sliceHaar k).prod (temporalHaar k)).prod (slabHaar k n))
+      (slabHaar k (n + 1)) := by
+  refine ⟨slabCons_measurable k n, ?_⟩
+  symm
+  refine Measure.pi_eq (fun s hs => ?_)
+  rw [Measure.map_apply (slabCons_measurable k n) (MeasurableSet.univ_pi hs)]
+  have hp : slabCons k n ⁻¹' (Set.univ.pi s) =
+      ((Set.univ.pi (fun l : SpatialLink k => s (0, .inl l))) ×ˢ
+        (Set.univ.pi (fun z : SpatialSite k => s (0, .inr z)))) ×ˢ
+      (Set.univ.pi (fun i : SlabIndex k n => s (i.1.succ, i.2))) := by
+    ext q
+    simp only [Set.mem_preimage, Set.mem_univ_pi, Set.mem_prod]
+    constructor
+    · exact fun h => ⟨⟨fun l => h (0, .inl l), fun z => h (0, .inr z)⟩,
+        fun i => h (i.1.succ, i.2)⟩
+    · rintro ⟨⟨h1, h2⟩, h3⟩ ⟨t, x⟩
+      refine Fin.cases ?_ (fun t => ?_) t
+      · rcases x with l | z
+        · exact h1 l
+        · exact h2 z
+      · exact h3 (t, x)
+  rw [hp, Measure.prod_prod, Measure.prod_prod]
+  simp only [Measure.pi_pi]
+  rw [Fintype.prod_prod_type (f := fun i : SlabIndex k (n + 1) => su2NormalizedHaar (s i)),
+    Fin.prod_univ_succ, Fintype.prod_sum_type,
+    Fintype.prod_prod_type (f := fun i : SlabIndex k n => su2NormalizedHaar (s (i.1.succ, i.2)))]
+
+theorem slabSlice_cons (k : Fin 3 → Nat) (n : Nat) (a b : Omega k) (V : TemporalSlice k)
+    (u : SlabConfig k n) (s : Fin (n + 1)) :
+    slabSlice k (n + 1) a (slabCons k n ((b, V), u)) s.succ = slabSlice k n b u s := by
+  refine Fin.cases ?_ (fun s => ?_) s
+  · rfl
+  · rfl
+
+theorem slabEnergy_cons (k : Fin 3 → Nat) (n : Nat) (a b : Omega k) (V : TemporalSlice k)
+    (u : SlabConfig k n) :
+    slabEnergy k (n + 1) a (slabCons k n ((b, V), u)) = stepEnergy k a V b + slabEnergy k n b u := by
+  unfold slabEnergy
+  rw [Fin.sum_univ_succ]
+  have h1 : slabSlice k (n + 1) a (slabCons k n ((b, V), u)) (0 : Fin (n + 1)).castSucc = a := rfl
+  have h2 : slabSlice k (n + 1) a (slabCons k n ((b, V), u)) (0 : Fin (n + 1)).succ = b :=
+    slabSlice_cons k n a b V u 0
+  have h3 : slabTemporal k (n + 1) (slabCons k n ((b, V), u)) 0 = V := rfl
+  have h4 : ∀ s : Fin n, slabTemporal k (n + 1) (slabCons k n ((b, V), u)) s.succ =
+      slabTemporal k n u s := fun _ => rfl
+  have h5 : ∀ s : Fin n, slabSlice k (n + 1) a (slabCons k n ((b, V), u)) s.succ.castSucc =
+      slabSlice k n b u s.castSucc := fun s => slabSlice_cons k n a b V u s.castSucc
+  rw [h1, h2, h3]
+  refine congrArg (fun x => stepEnergy k a V b + x) (Finset.sum_congr rfl (fun s _ => ?_))
+  rw [h4, h5, slabSlice_cons k n a b V u s.succ]
+
+/-- Unnormalized expectation of a function of the last slice. -/
+def slabIntegral (k : Fin 3 → Nat) (β : ℝ) (n : Nat) (f : Omega k → ℝ) (a : Omega k) : ℝ :=
+  ∫ u, f (slabSlice k n a u (Fin.last n)) * Real.exp (-(β * slabEnergy k n a u)) ∂slabHaar k n
+
+theorem slabIntegrand_measurable (k : Fin 3 → Nat) (β : ℝ) (n : Nat) {f : Omega k → ℝ}
+    (hf : Measurable f) : Measurable (fun q : Omega k × SlabConfig k n =>
+      f (slabSlice k n q.1 q.2 (Fin.last n)) * Real.exp (-(β * slabEnergy k n q.1 q.2))) := by
+  have h1 := slabSlice_measurable k n (Fin.last n)
+  have h2 := slabEnergy_measurable k n
+  generalize slabSlice k n = S at h1 ⊢
+  generalize slabEnergy k n = E at h2 ⊢
+  have h3 : Measurable (fun q : Omega k × SlabConfig k n => f (S q.1 q.2 (Fin.last n))) :=
+    Measurable.comp (g := f) hf h1
+  have h4 : Measurable (fun q : Omega k × SlabConfig k n => Real.exp (-(β * E q.1 q.2))) :=
+    Measurable.comp (g := Real.exp) Real.measurable_exp (h2.const_mul β).neg
+  exact h3.mul h4
+
+theorem slabIntegrand_bound (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (n : Nat) {f : Omega k → ℝ}
+    {M : ℝ} (hM : ∀ a, |f a| ≤ M) (a : Omega k) (u : SlabConfig k n) :
+    ‖f (slabSlice k n a u (Fin.last n)) * Real.exp (-(β * slabEnergy k n a u))‖ ≤ M := by
+  rw [norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, Real.abs_exp]
+  have h : Real.exp (-(β * slabEnergy k n a u)) ≤ 1 := Real.exp_le_one_iff.mpr
+    (neg_nonpos.mpr (mul_nonneg hβ (slabEnergy_nonneg k n a u)))
+  exact (mul_le_of_le_one_right (abs_nonneg _) h).trans (hM _)
+
+set_option maxHeartbeats 1000000 in
+/-- One time step of the slab integral is one application of the actual transfer kernel. -/
+theorem slabIntegral_succ (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (n : Nat) {f : Omega k → ℝ}
+    (hf : Measurable f) {M : ℝ} (hM : ∀ a, |f a| ≤ M) (a : Omega k) :
+    slabIntegral k β (n + 1) f a =
+      ∫ b, transferKernel k β a b * slabIntegral k β n f b ∂sliceHaar k := by
+  have hp := slabCons_haar_preserving k n
+  have hm := (slabIntegrand_measurable k β (n + 1) hf).comp
+    (measurable_const (a := a) |>.prodMk measurable_id)
+  have hm' : Measurable (fun u : SlabConfig k (n + 1) =>
+      f (slabSlice k (n + 1) a u (Fin.last (n + 1))) *
+        Real.exp (-(β * slabEnergy k (n + 1) a u))) := hm
+  have hi : Integrable (fun u : SlabConfig k (n + 1) =>
+      f (slabSlice k (n + 1) a u (Fin.last (n + 1))) *
+        Real.exp (-(β * slabEnergy k (n + 1) a u))) (slabHaar k (n + 1)) :=
+    Integrable.of_bound hm'.aestronglyMeasurable M
+      (Filter.Eventually.of_forall (slabIntegrand_bound k β hβ (n + 1) hM a))
+  have hi2 := hp.integrable_comp_of_integrable hi
+  have hfac : ∀ (b : Omega k) (V : TemporalSlice k) (u : SlabConfig k n),
+      f (slabSlice k (n + 1) a (slabCons k n ((b, V), u)) (Fin.last (n + 1))) *
+        Real.exp (-(β * slabEnergy k (n + 1) a (slabCons k n ((b, V), u)))) =
+      stepWeight k β a V b * (f (slabSlice k n b u (Fin.last n)) *
+        Real.exp (-(β * slabEnergy k n b u))) := by
+    intro b V u
+    have h1 : slabSlice k (n + 1) a (slabCons k n ((b, V), u)) (Fin.last (n + 1)) =
+        slabSlice k n b u (Fin.last n) := slabSlice_cons k n a b V u (Fin.last n)
+    have h2 : stepWeight k β a V b = Real.exp (-(β * stepEnergy k a V b)) := by
+      unfold stepWeight stepEnergy
+      rw [neg_mul]
+    rw [h1, h2, slabEnergy_cons, mul_add, neg_add, Real.exp_add]
+    ring
+  unfold slabIntegral
+  conv_lhs => rw [← hp.map_eq]
+  rw [integral_map hp.measurable.aemeasurable hm'.aestronglyMeasurable]
+  refine (integral_prod _ hi2).trans ?_
+  refine (integral_prod _ hi2.integral_prod_left).trans ?_
+  refine integral_congr_ae (Filter.Eventually.of_forall (fun b => ?_))
+  change ∫ V, ∫ u, f (slabSlice k (n + 1) a (slabCons k n ((b, V), u)) (Fin.last (n + 1))) *
+        Real.exp (-(β * slabEnergy k (n + 1) a (slabCons k n ((b, V), u)))) ∂slabHaar k n
+        ∂temporalHaar k = transferKernel k β a b * _
+  simp only [hfac, integral_const_mul, integral_mul_const]
+  rfl
+
+theorem slabIntegral_zero (k : Fin 3 → Nat) (β : ℝ) (f : Omega k → ℝ) (a : Omega k) :
+    slabIntegral k β 0 f a = f a := by
+  unfold slabIntegral
+  have h : ∀ u : SlabConfig k 0, f (slabSlice k 0 a u (Fin.last 0)) *
+      Real.exp (-(β * slabEnergy k 0 a u)) = f a := by
+    intro u
+    have h1 : slabEnergy k 0 a u = 0 := by
+      unfold slabEnergy
+      exact Finset.sum_empty
+    have h2 : slabSlice k 0 a u (Fin.last 0) = a := rfl
+    rw [h1, h2, mul_zero, neg_zero, Real.exp_zero, mul_one]
+  simp only [h]
+  rw [integral_const, probReal_univ, one_smul]
+
+/-- On an eigenfunction of the kernel, the slab integral multiplies by a power. -/
+theorem slabIntegral_eigen (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) {f : Omega k → ℝ}
+    (hf : Measurable f) {M : ℝ} (hM : ∀ a, |f a| ≤ M) {m : ℝ}
+    (he : ∀ a, ∫ b, transferKernel k β a b * f b ∂sliceHaar k = m * f a) (n : Nat) (a : Omega k) :
+    slabIntegral k β n f a = m ^ n * f a := by
+  induction n generalizing a with
+  | zero => rw [slabIntegral_zero, pow_zero, one_mul]
+  | succ n ih =>
+    rw [slabIntegral_succ k β hβ n hf hM]
+    simp only [ih]
+    have h : (fun b => transferKernel k β a b * (m ^ n * f b)) =
+        fun b => m ^ n * (transferKernel k β a b * f b) := by
+      funext b
+      ring
+    rw [h, integral_const_mul, he, pow_succ]
+    ring
+
+/-! Plaquette decomposition of the slab energy. -/
+abbrev PlaqLabel := (Bool × Fin 3 × Fin 3) ⊕ Fin 3
+abbrev SlabPlaq (k : Fin 3 → Nat) (n : Nat) := (Fin n × SpatialSite k) × PlaqLabel
+
+/-- The slab site carrying a spatial link of slice `t`; none for the boundary slice. -/
+def linkSite (k : Fin 3 → Nat) (n : Nat) (t : Fin (n + 1)) (l : SpatialSite k × Fin 3) :
+    Option (SlabIndex k n) :=
+  Fin.cases (motive := fun _ => Option (SlabIndex k n)) none (fun s => some (s, .inl l)) t
+
+def endSlice (n : Nat) (s : Fin n) (e : Bool) : Fin (n + 1) := if e then s.succ else s.castSucc
+
+def slabPos (k : Fin 3 → Nat) (n : Nat) (p : SlabPlaq k n) : Fin 4 → Option (SlabIndex k n) :=
+  match p.2 with
+  | .inl (e, i, j) => ![linkSite k n (endSlice n p.1.1 e) (p.1.2, i),
+      linkSite k n (endSlice n p.1.1 e) (spatialNext k p.1.2 i, j),
+      linkSite k n (endSlice n p.1.1 e) (spatialNext k p.1.2 j, i),
+      linkSite k n (endSlice n p.1.1 e) (p.1.2, j)]
+  | .inr i => ![linkSite k n p.1.1.castSucc (p.1.2, i), some (p.1.1, .inr (spatialNext k p.1.2 i)),
+      linkSite k n p.1.1.succ (p.1.2, i), some (p.1.1, .inr p.1.2)]
+
+def slabTerm (k : Fin 3 → Nat) (n : Nat) (p : SlabPlaq k n) (a : Omega k) (u : SlabConfig k n) : ℝ :=
+  match p.2 with
+  | .inl (e, i, j) => if i.val < j.val then
+      su2Defect (slabSlice k n a u (endSlice n p.1.1 e) (p.1.2, i) *
+        slabSlice k n a u (endSlice n p.1.1 e) (spatialNext k p.1.2 i, j) *
+        (slabSlice k n a u (endSlice n p.1.1 e) (spatialNext k p.1.2 j, i))⁻¹ *
+        (slabSlice k n a u (endSlice n p.1.1 e) (p.1.2, j))⁻¹) / 2 else 0
+  | .inr i => su2Defect (slabSlice k n a u p.1.1.castSucc (p.1.2, i) *
+      slabTemporal k n u p.1.1 (spatialNext k p.1.2 i) *
+      (slabSlice k n a u p.1.1.succ (p.1.2, i))⁻¹ * (slabTemporal k n u p.1.1 p.1.2)⁻¹)
+
+theorem slabEnergy_eq_sum_terms (k : Fin 3 → Nat) (n : Nat) (a : Omega k) (u : SlabConfig k n) :
+    slabEnergy k n a u = ∑ p, slabTerm k n p a u := by
+  rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
+  unfold slabEnergy
+  refine Finset.sum_congr rfl (fun s _ => ?_)
+  unfold stepEnergy sliceAction stepAction
+  rw [Finset.sum_div, Finset.sum_div, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl (fun z _ => ?_)
+  rw [Fintype.sum_sum_type, Fintype.sum_prod_type, Fintype.sum_bool, Fintype.sum_prod_type,
+    Fintype.sum_prod_type]
+  simp only [slabTerm, endSlice, ite_true, Bool.false_eq_true, ite_false, Finset.sum_div, ite_div,
+    zero_div]
+  ring
+
+theorem slabTerm_bounds (k : Fin 3 → Nat) (n : Nat) (p : SlabPlaq k n) (a : Omega k)
+    (u : SlabConfig k n) : 0 ≤ slabTerm k n p a u ∧ slabTerm k n p a u ≤ 2 := by
+  have hd : ∀ U : SU2, 0 ≤ su2Defect U ∧ su2Defect U ≤ 2 := su2_trace_defect_bounded
+  rcases p with ⟨⟨s, z⟩, ⟨e, i, j⟩ | i⟩
+  · simp only [slabTerm]
+    split_ifs
+    · have h := hd (slabSlice k n a u (endSlice n s e) (z, i) *
+        slabSlice k n a u (endSlice n s e) (spatialNext k z i, j) *
+        (slabSlice k n a u (endSlice n s e) (spatialNext k z j, i))⁻¹ *
+        (slabSlice k n a u (endSlice n s e) (z, j))⁻¹)
+      constructor <;> linarith [h.1, h.2]
+    · norm_num
+  · exact hd _
+
+theorem slabTerm_measurable (k : Fin 3 → Nat) (n : Nat) (p : SlabPlaq k n) (a : Omega k) :
+    Measurable (slabTerm k n p a) := by
+  have hs : ∀ t l, Continuous (fun u : SlabConfig k n => slabSlice k n a u t l) := by
+    intro t l
+    refine Fin.cases ?_ (fun s => ?_) t
+    · exact continuous_const
+    · exact continuous_apply (s, Sum.inl l)
+  have ht : ∀ s z, Continuous (fun u : SlabConfig k n => slabTemporal k n u s z) :=
+    fun s z => continuous_apply (s, Sum.inr z)
+  rcases p with ⟨⟨s, z⟩, ⟨e, i, j⟩ | i⟩
+  · by_cases h : i.val < j.val
+    · have e1 : slabTerm k n ((s, z), Sum.inl (e, i, j)) a = fun u =>
+          su2Defect (slabSlice k n a u (endSlice n s e) (z, i) *
+            slabSlice k n a u (endSlice n s e) (spatialNext k z i, j) *
+            (slabSlice k n a u (endSlice n s e) (spatialNext k z j, i))⁻¹ *
+            (slabSlice k n a u (endSlice n s e) (z, j))⁻¹) / 2 := by
+        funext u
+        simp only [slabTerm, h, ite_true]
+      rw [e1]
+      exact ((su2Defect_word_continuous (hs _ _) (hs _ _) (hs _ _) (hs _ _)).div_const 2).measurable
+    · have e1 : slabTerm k n ((s, z), Sum.inl (e, i, j)) a = fun _ => 0 := by
+        funext u
+        simp only [slabTerm, h, ite_false]
+      rw [e1]
+      exact measurable_const
+  · exact (su2Defect_word_continuous (hs _ _) (ht _ _) (hs _ _) (ht _ _)).measurable
+
+theorem slabSlice_update (k : Fin 3 → Nat) (n : Nat) (a : Omega k) (u : SlabConfig k n)
+    (i : SlabIndex k n) (g : SU2) (t : Fin (n + 1)) (l : SpatialSite k × Fin 3)
+    (h : linkSite k n t l ≠ some i) :
+    slabSlice k n a (Function.update u i g) t l = slabSlice k n a u t l := by
+  revert h
+  refine Fin.cases (fun _ => rfl) (fun s h => ?_) t
+  have h1 : (s, Sum.inl l) ≠ i := fun e => h (congrArg some e)
+  exact Function.update_of_ne h1 _ _
+
+theorem slabTerm_local (k : Fin 3 → Nat) (n : Nat) (p : SlabPlaq k n) (a : Omega k)
+    (u : SlabConfig k n) (i : SlabIndex k n) (g : SU2) (h : ∀ m, slabPos k n p m ≠ some i) :
+    slabTerm k n p a (Function.update u i g) = slabTerm k n p a u := by
+  have h0 := h 0
+  have h1 := h 1
+  have h2 := h 2
+  have h3 := h 3
+  rcases p with ⟨⟨s, z⟩, ⟨e, c, d⟩ | c⟩
+  · simp only [slabTerm]
+    rw [slabSlice_update k n a u i g (endSlice n s e) (z, c) h0,
+      slabSlice_update k n a u i g (endSlice n s e) (spatialNext k z c, d) h1,
+      slabSlice_update k n a u i g (endSlice n s e) (spatialNext k z d, c) h2,
+      slabSlice_update k n a u i g (endSlice n s e) (z, d) h3]
+  · simp only [slabTerm]
+    have t1 : slabTemporal k n (Function.update u i g) s (spatialNext k z c) =
+        slabTemporal k n u s (spatialNext k z c) :=
+      Function.update_of_ne (fun e => h1 (congrArg some e)) _ _
+    have t3 : slabTemporal k n (Function.update u i g) s z = slabTemporal k n u s z :=
+      Function.update_of_ne (fun e => h3 (congrArg some e)) _ _
+    rw [slabSlice_update k n a u i g s.castSucc (z, c) h0,
+      slabSlice_update k n a u i g s.succ (z, c) h2, t1, t3]
+
+theorem slabSlice_bdry (k : Fin 3 → Nat) (n : Nat) (a a' : Omega k) (u : SlabConfig k n)
+    (t : Fin (n + 1)) (h : t.val ≠ 0) : slabSlice k n a u t = slabSlice k n a' u t := by
+  revert h
+  refine Fin.cases (fun h => absurd rfl h) (fun s _ => rfl) t
+
+theorem slabTerm_bdry (k : Fin 3 → Nat) (n : Nat) (p : SlabPlaq k n) (a a' : Omega k)
+    (u : SlabConfig k n) (h : ¬ p.1.1.val = 0) : slabTerm k n p a u = slabTerm k n p a' u := by
+  rcases p with ⟨⟨s, z⟩, ⟨e, c, d⟩ | c⟩
+  · have h1 : (endSlice n s e).val ≠ 0 := by
+      unfold endSlice
+      split_ifs
+      · simp
+      · simpa using h
+    simp only [slabTerm]
+    rw [slabSlice_bdry k n a a' u _ h1]
+  · simp only [slabTerm]
+    rw [slabSlice_bdry k n a a' u s.castSucc (by simpa using h),
+      slabSlice_bdry k n a a' u s.succ (by simp)]
+
+theorem linkSite_time (k : Fin 3 → Nat) (n : Nat) (t : Fin (n + 1)) (l : SpatialSite k × Fin 3)
+    (i : SlabIndex k n) (h : linkSite k n t l = some i) :
+    i.1.val + 1 = t.val ∧ i.2 = .inl l := by
+  revert h
+  refine Fin.cases (fun h => by cases h) (fun s h => ?_) t
+  have h1 : (s, Sum.inl l) = i := Option.some.inj h
+  subst h1
+  exact ⟨rfl, rfl⟩
+
+theorem slabPos_time (k : Fin 3 → Nat) (n : Nat) (p : SlabPlaq k n) (m : Fin 4)
+    (i : SlabIndex k n) (h : slabPos k n p m = some i) :
+    i.1.val = p.1.1.val ∨ i.1.val + 1 = p.1.1.val := by
+  have hl : ∀ (t : Fin (n + 1)) l, (t.val = p.1.1.val ∨ t.val = p.1.1.val + 1) →
+      linkSite k n t l = some i → i.1.val = p.1.1.val ∨ i.1.val + 1 = p.1.1.val := by
+    intro t l ht h
+    have := (linkSite_time k n t l i h).1
+    omega
+  have he : ∀ e, (endSlice n p.1.1 e).val = p.1.1.val ∨ (endSlice n p.1.1 e).val = p.1.1.val + 1 := by
+    intro e
+    unfold endSlice
+    split_ifs
+    · exact Or.inr rfl
+    · exact Or.inl rfl
+  rcases p with ⟨⟨s, z⟩, ⟨e, c, d⟩ | c⟩
+  · fin_cases m
+    · exact hl _ _ (he e) h
+    · exact hl _ _ (he e) h
+    · exact hl _ _ (he e) h
+    · exact hl _ _ (he e) h
+  · fin_cases m
+    · exact hl s.castSucc (z, c) (Or.inl rfl) h
+    · left; rw [← Option.some.inj h]
+    · exact hl s.succ (z, c) (Or.inr rfl) h
+    · left; rw [← Option.some.inj h]
+
+/-- For a fixed label and corner, a slab site determines the plaquette anchor. -/
+theorem slabPos_injective (k : Fin 3 → Nat) (n : Nat) (c : PlaqLabel) (m : Fin 4)
+    (i : SlabIndex k n) (x y : Fin n × SpatialSite k) (hx : slabPos k n (x, c) m = some i)
+    (hy : slabPos k n (y, c) m = some i) : x = y := by
+  have hl : ∀ (t t' : Fin (n + 1)) (l l' : SpatialSite k × Fin 3), linkSite k n t l = some i →
+      linkSite k n t' l' = some i → t = t' ∧ l = l' := by
+    intro t t' l l' h h'
+    have h1 := linkSite_time k n t l i h
+    have h2 := linkSite_time k n t' l' i h'
+    exact ⟨Fin.ext (h1.1.symm.trans h2.1), Sum.inl.inj (h1.2.symm.trans h2.2)⟩
+  have hs : ∀ e (s s' : Fin n), endSlice n s e = endSlice n s' e → s = s' := by
+    intro e s s' h
+    unfold endSlice at h
+    split_ifs at h
+    · exact Fin.succ_injective _ h
+    · exact Fin.castSucc_injective _ h
+  rcases x with ⟨s, z⟩
+  rcases y with ⟨s', z'⟩
+  rcases c with ⟨e, c, d⟩ | c
+  · fin_cases m
+    · obtain ⟨h1, h2⟩ := hl _ _ _ _ hx hy
+      exact Prod.ext (hs e _ _ h1) (congrArg Prod.fst h2)
+    · obtain ⟨h1, h2⟩ := hl _ _ _ _ hx hy
+      exact Prod.ext (hs e _ _ h1) (spatialNext_injective k c (congrArg Prod.fst h2))
+    · obtain ⟨h1, h2⟩ := hl _ _ _ _ hx hy
+      exact Prod.ext (hs e _ _ h1) (spatialNext_injective k d (congrArg Prod.fst h2))
+    · obtain ⟨h1, h2⟩ := hl _ _ _ _ hx hy
+      exact Prod.ext (hs e _ _ h1) (congrArg Prod.fst h2)
+  · fin_cases m
+    · obtain ⟨h1, h2⟩ := hl s.castSucc s'.castSucc (z, c) (z', c) hx hy
+      exact Prod.ext (Fin.castSucc_injective _ h1) (congrArg Prod.fst h2)
+    · have h : (s, (Sum.inr (spatialNext k z c) : SlabSite k)) = (s', Sum.inr (spatialNext k z' c)) :=
+        Option.some.inj (hx.trans hy.symm)
+      have h1 : s = s' := congrArg Prod.fst h
+      have h2 : spatialNext k z c = spatialNext k z' c := Sum.inr.inj (congrArg Prod.snd h)
+      exact Prod.ext h1 (spatialNext_injective k c h2)
+    · obtain ⟨h1, h2⟩ := hl s.succ s'.succ (z, c) (z', c) hx hy
+      exact Prod.ext (Fin.succ_injective _ h1) (congrArg Prod.fst h2)
+    · have h : (s, (Sum.inr z : SlabSite k)) = (s', Sum.inr z') :=
+        Option.some.inj (hx.trans hy.symm)
+      have h1 : s = s' := congrArg Prod.fst h
+      have h2 : z = z' := Sum.inr.inj (congrArg Prod.snd h)
+      exact Prod.ext h1 h2
+
+/-- **Neighbor count.** Every link lies in at most 84 weighted plaquette terms, in every volume. -/
+theorem slab_incidence_le (k : Fin 3 → Nat) (n : Nat) (i : SlabIndex k n) :
+    ∑ p, OneSiteGibbs.inc (slabPos k n) p i ≤ 84 := by
+  classical
+  have h1 : ∀ p, OneSiteGibbs.inc (slabPos k n) p i ≤
+      ∑ m : Fin 4, if slabPos k n p m = some i then (1 : ℝ) else 0 := by
+    intro p
+    unfold OneSiteGibbs.inc
+    split_ifs with h
+    · obtain ⟨m, hm⟩ := h
+      refine le_trans (by rw [ite_eq_left hm]) (Finset.single_le_sum
+        (f := fun m : Fin 4 => if slabPos k n p m = some i then (1 : ℝ) else 0)
+        (fun m _ => by split_ifs <;> norm_num) (Finset.mem_univ m))
+    · exact Finset.sum_nonneg (fun m _ => by split_ifs <;> norm_num)
+  have h2 : ∀ (c : PlaqLabel) (m : Fin 4), ∑ x : Fin n × SpatialSite k,
+      (if slabPos k n (x, c) m = some i then (1 : ℝ) else 0) ≤ 1 := by
+    intro c m
+    by_cases h : ∃ x, slabPos k n (x, c) m = some i
+    · obtain ⟨x, hx⟩ := h
+      rw [Finset.sum_eq_single x]
+      · exact (ite_eq_left hx).le
+      · intro y _ hy
+        exact ite_eq_right (fun hy' => hy (slabPos_injective k n c m i y x hy' hx))
+      · exact fun hn => absurd (Finset.mem_univ x) hn
+    · refine le_trans (Finset.sum_nonpos (fun x _ => ?_)) zero_le_one
+      exact (ite_eq_right (fun hx => h ⟨x, hx⟩)).le
+  calc ∑ p, OneSiteGibbs.inc (slabPos k n) p i
+      ≤ ∑ p : SlabPlaq k n, ∑ m : Fin 4, (if slabPos k n p m = some i then (1 : ℝ) else 0) :=
+        Finset.sum_le_sum (fun p _ => h1 p)
+    _ = ∑ c : PlaqLabel, ∑ m : Fin 4, ∑ x : Fin n × SpatialSite k,
+          (if slabPos k n (x, c) m = some i then (1 : ℝ) else 0) := by
+        rw [Fintype.sum_prod_type_right]
+        exact Finset.sum_congr rfl (fun c _ => Finset.sum_comm)
+    _ ≤ ∑ _c : PlaqLabel, ∑ _m : Fin 4, (1 : ℝ) :=
+        Finset.sum_le_sum (fun c _ => Finset.sum_le_sum (fun m _ => h2 c m))
+    _ = 84 := by
+        simp only [Finset.sum_const, Finset.card_univ, Fintype.card_sum, Fintype.card_prod,
+          Fintype.card_bool, Fintype.card_fin, nsmul_eq_mul, mul_one]
+        norm_num
+
+/-- Normalized expectation of a last-slice observable given the initial slice. -/
+def slabAverage (k : Fin 3 → Nat) (β : ℝ) (n : Nat) (f : Omega k → ℝ) (a : Omega k) : ℝ :=
+  OneSiteGibbs.average (slabHaar k n) (fun u => β * ∑ p, slabTerm k n p a u)
+    (fun u => f (slabSlice k n a u (Fin.last n)))
+
+/-- **Volume-uniform decay in time.** For `6720 β ≤ r ≤ 1`, the influence of the initial slice
+on the slice `n + 1` steps later is at most a constant times `r ^ (n + 1)`. The rate `r` does not
+depend on the spatial volume. -/
+theorem slabAverage_decay (k : Fin 3 → Nat) {β r : ℝ} (hβ : 0 ≤ β) (hr : 0 < r) (hr1 : r ≤ 1)
+    (hsmall : 6720 * β ≤ r) (n : Nat) {f : Omega k → ℝ} (hf : Measurable f) {M : ℝ}
+    (hM : ∀ a, |f a| ≤ M) (a a' : Omega k) :
+    |slabAverage k β (n + 1) f a - slabAverage k β (n + 1) f a'| ≤
+      (Fintype.card (SlabSite k) * (2 * M)) * r ^ (n + 1) := by
+  have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM a)
+  let z₀ : SpatialSite k := fun i => ⟨0, Nat.lt_of_lt_of_le (by decide) (period_ge_four k i)⟩
+  have hne : Nonempty (SlabIndex k (n + 1)) := ⟨(0, .inr z₀)⟩
+  let F : SlabConfig k (n + 1) → ℝ := fun u => f (fun l => u (Fin.last n, .inl l))
+  have hF : ∀ b, (fun u => f (slabSlice k (n + 1) b u (Fin.last (n + 1)))) = F := fun b => rfl
+  let D : SlabIndex k (n + 1) → ℝ := fun i => if i.1 = Fin.last n then 2 * M else 0
+  have hpow : ∀ {x y : ℕ}, x ≤ y → r ^ y ≤ r ^ x := fun h => pow_le_pow_of_le_one hr.le hr1 h
+  have h := OneSiteGibbs.plaquette_boundary_decay su2NormalizedHaar
+    (φ := slabTerm k (n + 1)) (pos := slabPos k (n + 1)) (bd := fun p => p.1.1.val = 0)
+    (slabTerm_measurable k (n + 1)) (fun p a u => (slabTerm_bounds k (n + 1) p a u).1)
+    (fun p a u => (slabTerm_bounds k (n + 1) p a u).2) (slabTerm_local k (n + 1))
+    (slabTerm_bdry k (n + 1)) (q := 84) (slab_incidence_le k (n + 1)) hβ hr hr1
+    (by linarith) (w := fun i => r ^ (i.1.val + 1)) (w₀ := 1) (fun i => pow_pos hr _) one_pos
+    ?_ ?_ (f := F) (M := M) ?_ (fun u => hM _) (D := D) ?_ ?_ a a'
+  · rw [one_mul] at h
+    unfold slabAverage
+    rw [hF, hF]
+    refine h.trans (le_of_eq ?_)
+    rw [Fintype.sum_prod_type]
+    simp only [D, Finset.sum_const, Finset.card_univ, nsmul_eq_mul, mul_ite, mul_zero,
+      Finset.sum_ite_eq', Finset.mem_univ, ite_true, Fin.val_last]
+    ring
+  · intro p m m' i j hi hj
+    have h1 := slabPos_time k (n + 1) p m i hi
+    have h2 := slabPos_time k (n + 1) p m' j hj
+    rw [← pow_succ']
+    exact hpow (by omega)
+  · intro p m i hb hi
+    have h1 := slabPos_time k (n + 1) p m i hi
+    rw [mul_one]
+    have h2 : i.1.val + 1 = 1 := by omega
+    rw [h2, pow_one]
+  · exact hf.comp (Measurable.of_eval (fun l => measurable_pi_apply (Fin.last n, Sum.inl l)))
+  · intro i
+    simp only [D]
+    split_ifs
+    · positivity
+    · exact le_rfl
+  · intro u i g
+    simp only [D]
+    split_ifs with hi
+    · have h1 := hM (fun l => Function.update u i g (Fin.last n, .inl l))
+      have h2 := hM (fun l => u (Fin.last n, .inl l))
+      refine (abs_sub _ _).trans ?_
+      linarith
+    · have h1 : (fun l => Function.update u i g (Fin.last n, Sum.inl l)) =
+          fun l => u (Fin.last n, Sum.inl l) := by
+        funext l
+        exact Function.update_of_ne (fun e => hi (congrArg Prod.fst e).symm) _ _
+      simp only [F]
+      rw [h1, sub_self, abs_zero]
+#print axioms slabIntegral_succ
+#print axioms slab_incidence_le
+#print axioms slabAverage_decay
+end
+end AxiomWilsonStationaryCandidate
+
+/-! P2.GAP A gap for the actual SU(2) transfer operator that is uniform in the spatial volume, at
+small `β`. This is the strong-coupling regime. It does not reach `β → ∞`. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory TopologicalSpace MassGapArchive.ConstructedDomain Filter Topology
+open scoped ENNReal ComplexConjugate InnerProductSpace
+local instance : CompactSpace SU2 := su2_compactSpace
+local instance : IsTopologicalGroup SU2 := su2_topological_group
+local instance : SecondCountableTopology Mat2 :=
+  inferInstanceAs (SecondCountableTopology (Fin 2 → Fin 2 → ℂ))
+local instance : SecondCountableTopology SU2 :=
+  Topology.IsInducing.subtypeVal.secondCountableTopology
+noncomputable section
+local instance : MeasurableSpace SU2 := borel SU2
+local instance : BorelSpace SU2 := ⟨rfl⟩
+local instance : IsProbabilityMeasure su2NormalizedHaar := ⟨su2NormalizedHaar_univ⟩
+
+theorem slabTerms_measurable (k : Fin 3 → Nat) (β : ℝ) (n : Nat) (a : Omega k) :
+    Measurable (fun u : SlabConfig k n => β * ∑ p, slabTerm k n p a u) :=
+  (Finset.measurable_fun_sum _ (fun p _ => slabTerm_measurable k n p a)).const_mul β
+
+theorem slabTerms_bound (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (n : Nat) (a : Omega k)
+    (u : SlabConfig k n) : |β * ∑ p, slabTerm k n p a u| ≤ β * ∑ _p : SlabPlaq k n, 2 := by
+  rw [abs_of_nonneg (mul_nonneg hβ (Finset.sum_nonneg (fun p _ => (slabTerm_bounds k n p a u).1)))]
+  exact mul_le_mul_of_nonneg_left
+    (Finset.sum_le_sum (fun p _ => (slabTerm_bounds k n p a u).2)) hβ
+
+def slabPartition (k : Fin 3 → Nat) (β : ℝ) (n : Nat) (a : Omega k) : ℝ :=
+  OneSiteGibbs.partition (slabHaar k n) (fun u => β * ∑ p, slabTerm k n p a u)
+
+theorem slabPartition_pos (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (n : Nat) (a : Omega k) :
+    0 < slabPartition k β n a :=
+  OneSiteGibbs.partition_pos _ (slabTerms_measurable k β n a) (slabTerms_bound k β hβ n a)
+
+theorem slabIntegral_eq (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (n : Nat) (f : Omega k → ℝ)
+    (a : Omega k) : slabIntegral k β n f a = slabPartition k β n a * slabAverage k β n f a := by
+  have hp := slabPartition_pos k β hβ n a
+  have h : slabAverage k β n f a = slabIntegral k β n f a / slabPartition k β n a := by
+    unfold slabAverage OneSiteGibbs.average slabIntegral slabPartition
+    simp only [slabEnergy_eq_sum_terms]
+  rw [h, mul_div_cancel₀ _ hp.ne']
+
+theorem lastSlice_measurable (k : Fin 3 → Nat) (n : Nat) (a : Omega k) {f : Omega k → ℝ}
+    (hf : Measurable f) :
+    Measurable (fun u : SlabConfig k n => f (slabSlice k n a u (Fin.last n))) :=
+  Measurable.comp (g := f) hf (Measurable.comp
+    (g := fun q : Omega k × SlabConfig k n => slabSlice k n q.1 q.2 (Fin.last n))
+    (f := fun u : SlabConfig k n => (a, u))
+    (slabSlice_measurable k n (Fin.last n)) (measurable_const.prodMk measurable_id))
+
+theorem slabAverage_abs_le (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (n : Nat) {f : Omega k → ℝ}
+    (hf : Measurable f) {M : ℝ} (hM : ∀ a, |f a| ≤ M) (a : Omega k) :
+    |slabAverage k β n f a| ≤ M :=
+  OneSiteGibbs.average_abs_le _ (slabTerms_measurable k β n a) (slabTerms_bound k β hβ n a)
+    (lastSlice_measurable k n a hf) (fun _ => hM _)
+
+theorem slabAverage_lower (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (n : Nat) {f : Omega k → ℝ}
+    (hf : Measurable f) {d W : ℝ} (hd0 : 0 ≤ d) (hd : ∀ a, d ≤ f a) (hW : ∀ a, f a ≤ W)
+    (a : Omega k) : d ≤ slabAverage k β n f a := by
+  have h := OneSiteGibbs.average_near (slabHaar k n) (slabTerms_measurable k β n a)
+    (slabTerms_bound k β hβ n a) (lastSlice_measurable k n a hf) (M := W)
+    (fun u => by rw [abs_of_nonneg (hd0.trans (hd _))]; exact hW _) (c := (d + W) / 2)
+    (e := (W - d) / 2)
+    (by rw [abs_of_nonneg (by linarith [hd a, hW a])]; linarith [hd a, hW a])
+    (fun u => by
+      have h1 := hd (slabSlice k n a u (Fin.last n))
+      have h2 := hW (slabSlice k n a u (Fin.last n))
+      rw [abs_le]
+      constructor <;> linarith)
+  have h1 := (abs_le.mp h).1
+  change -((W - d) / 2) ≤ slabAverage k β n f a - (d + W) / 2 at h1
+  linarith
+
+/-- **Volume-uniform eigenvalue bound.** Any bounded real eigenfunction of the kernel is either a
+multiple of the vacuum or has eigenvalue at most `r` times the top one. -/
+theorem kernel_eigenvalue_bound (k : Fin 3 → Nat) {β r : ℝ} (hβ : 0 ≤ β) (hr : 0 < r)
+    (hr1 : r ≤ 1) (hsmall : 6720 * β ≤ r) {w : Omega k → ℝ} {v : Lp ℂ 2 (sliceHaar k)}
+    (hv : IsTransferVacuum k β hβ w v) {f : Omega k → ℝ} (hf : Measurable f) {M : ℝ}
+    (hM : ∀ a, |f a| ≤ M) {m : ℝ}
+    (he : ∀ a, ∫ b, transferKernel k β a b * f b ∂sliceHaar k = m * f a) :
+    |m| ≤ r * ‖transferOperator k β hβ‖ ∨ ∀ a a', f a * w a' = f a' * w a := by
+  have hL := transferOperator_norm_pos k β hβ
+  set L := ‖transferOperator k β hβ‖ with hLdef
+  have hw := hv.kernel
+  obtain ⟨d, hd, hdw⟩ := SymmetricKernelOperator.groundState_lower (sliceHaar k)
+    (K := transferKernel k β) (transferKernel_measurable k β) (transferKernel_abs_le_one k β hβ)
+    (transferFloor_pos k β) (fun a b => (transferKernel_bounds k β hβ a b).1) hL hw
+  have hwabs : ∀ a, |w a| ≤ L⁻¹ := fun a => by rw [abs_of_pos (hw.pos a)]; exact hw.le a
+  have hM0 : ∀ _ : Omega k, 0 ≤ M := fun a => (abs_nonneg _).trans (hM a)
+  by_contra hcon
+  rw [not_or] at hcon
+  obtain ⟨hm, hne⟩ := hcon
+  rw [not_forall] at hne
+  obtain ⟨a, hne⟩ := hne
+  rw [not_forall] at hne
+  obtain ⟨a', hne⟩ := hne
+  let N : ℝ := Fintype.card (SlabSite k)
+  have hN : 0 ≤ N := Nat.cast_nonneg _
+  let δ := |f a * w a' - f a' * w a|
+  have hδ : 0 < δ := abs_pos.mpr (sub_ne_zero.mpr hne)
+  have hLi : 0 < L⁻¹ := inv_pos.mpr hL
+  have hstep : ∀ n : ℕ, (d ^ 2 * L ^ 2 * δ * (|m| / L)) * (|m| / L) ^ n ≤
+      (2 * M * (N * (2 * L⁻¹)) * r) * r ^ n := by
+    intro n
+    have w1 := slabIntegral_eigen k β hβ hw.measurable hwabs hw.eigen (n + 1)
+    have f1 := slabIntegral_eigen k β hβ hf hM he (n + 1)
+    simp only [slabIntegral_eq k β hβ (n + 1)] at w1 f1
+    have Aw := slabAverage_lower k β hβ (n + 1) hw.measurable hd.le hdw hw.le
+    have Bb := slabAverage_abs_le k β hβ (n + 1) hf hM
+    have Au := slabAverage_abs_le k β hβ (n + 1) hw.measurable hwabs
+    have dw := slabAverage_decay k hβ hr hr1 hsmall n hw.measurable hwabs a a'
+    have df := slabAverage_decay k hβ hr hr1 hsmall n hf hM a a'
+    have za := slabPartition_pos k β hβ (n + 1) a
+    have za' := slabPartition_pos k β hβ (n + 1) a'
+    have w1a := w1 a
+    have w1a' := w1 a'
+    have f1a := f1 a
+    have f1a' := f1 a'
+    have Awa := Aw a
+    have Awa' := Aw a'
+    have Bba := Bb a
+    have Bba' := Bb a'
+    have Aua := Au a
+    have Aua' := Au a'
+    clear w1 f1 Aw Bb Au
+    generalize slabAverage k β (n + 1) w a = A at *
+    generalize slabAverage k β (n + 1) w a' = A' at *
+    generalize slabAverage k β (n + 1) f a = B at *
+    generalize slabAverage k β (n + 1) f a' = B' at *
+    generalize slabPartition k β (n + 1) a = z at *
+    generalize slabPartition k β (n + 1) a' = z' at *
+    have hMa := hM0 a
+    have hrp := pow_pos hr (n + 1)
+    -- the cross product of averages is small
+    have c1 : |B * A' - B' * A| ≤ 2 * M * (N * (2 * L⁻¹)) * r ^ (n + 1) := by
+      have e1 : B * A' - B' * A = -(B * (A - A')) + A * (B - B') := by ring
+      rw [e1]
+      refine (abs_add_le _ _).trans ?_
+      rw [abs_neg, abs_mul, abs_mul]
+      have t1 := mul_le_mul Bba dw (abs_nonneg _) hMa
+      have t2 := mul_le_mul Aua df (abs_nonneg _) hLi.le
+      refine (add_le_add t1 t2).trans (le_of_eq ?_)
+      simp only [N]
+      ring
+    -- and it is computed exactly by the eigenvalue equations
+    have c2 : z * z' * (B * A' - B' * A) = m ^ (n + 1) * L ^ (n + 1) * (f a * w a' - f a' * w a) := by
+      linear_combination (z' * A') * f1a + (m ^ (n + 1) * f a) * w1a' -
+        (z * A) * f1a' - (m ^ (n + 1) * f a') * w1a
+    have c3 : z * d ≤ L ^ (n + 1) * L⁻¹ := by
+      calc z * d ≤ z * A := mul_le_mul_of_nonneg_left Awa za.le
+        _ = L ^ (n + 1) * w a := w1a
+        _ ≤ _ := mul_le_mul_of_nonneg_left (hw.le a) (pow_pos hL _).le
+    have c4 : z' * d ≤ L ^ (n + 1) * L⁻¹ := by
+      calc z' * d ≤ z' * A' := mul_le_mul_of_nonneg_left Awa' za'.le
+        _ = L ^ (n + 1) * w a' := w1a'
+        _ ≤ _ := mul_le_mul_of_nonneg_left (hw.le a') (pow_pos hL _).le
+    have c5 : (z * d) * (z' * d) ≤ (L ^ (n + 1) * L⁻¹) * (L ^ (n + 1) * L⁻¹) :=
+      mul_le_mul c3 c4 (mul_nonneg za'.le hd.le) (mul_nonneg (pow_pos hL _).le hLi.le)
+    have c6 : |m| ^ (n + 1) * L ^ (n + 1) * δ = z * z' * |B * A' - B' * A| := by
+      have := congrArg abs c2
+      rw [abs_mul, abs_mul, abs_mul, abs_mul, abs_pow, abs_pow, abs_of_pos za, abs_of_pos za',
+        abs_of_pos hL] at this
+      exact this.symm
+    have hLn := pow_pos hL (n + 1)
+    have c7 : d ^ 2 * (|m| ^ (n + 1) * L ^ (n + 1) * δ) ≤
+        (L ^ (n + 1) * L⁻¹) * (L ^ (n + 1) * L⁻¹) * (2 * M * (N * (2 * L⁻¹)) * r ^ (n + 1)) := by
+      calc d ^ 2 * (|m| ^ (n + 1) * L ^ (n + 1) * δ)
+          = ((z * d) * (z' * d)) * |B * A' - B' * A| := by rw [c6]; ring
+        _ ≤ _ := mul_le_mul c5 c1 (abs_nonneg _)
+          (mul_nonneg (mul_nonneg hLn.le hLi.le) (mul_nonneg hLn.le hLi.le))
+    have hLL : L * L⁻¹ = 1 := mul_inv_cancel₀ hL.ne'
+    have c8 : (L ^ (n + 1) * L ^ (n + 1)) * ((d ^ 2 * L ^ 2 * δ * (|m| / L)) * (|m| / L) ^ n) ≤
+        (L ^ (n + 1) * L ^ (n + 1)) * ((2 * M * (N * (2 * L⁻¹)) * r) * r ^ n) := by
+      have e1 : (L ^ (n + 1) * L ^ (n + 1)) * ((d ^ 2 * L ^ 2 * δ * (|m| / L)) * (|m| / L) ^ n) =
+          L ^ 2 * (d ^ 2 * (|m| ^ (n + 1) * L ^ (n + 1) * δ)) := by
+        have : L ^ (n + 1) * ((|m| / L) * (|m| / L) ^ n) = |m| ^ (n + 1) := by
+          rw [← pow_succ', div_pow, mul_div_cancel₀ _ hLn.ne']
+        linear_combination (L ^ (n + 1) * d ^ 2 * L ^ 2 * δ) * this
+      have e2 : (L ^ (n + 1) * L ^ (n + 1)) * ((2 * M * (N * (2 * L⁻¹)) * r) * r ^ n) =
+          L ^ 2 * ((L ^ (n + 1) * L⁻¹) * (L ^ (n + 1) * L⁻¹) *
+            (2 * M * (N * (2 * L⁻¹)) * r ^ (n + 1))) := by
+        have h2 : L ^ 2 * (L⁻¹ * L⁻¹) = 1 := by
+          rw [pow_two]
+          linear_combination (L * L⁻¹ + 1) * hLL
+        rw [pow_succ r n]
+        linear_combination (-(L ^ (n + 1) * L ^ (n + 1) * (2 * M * (N * (2 * L⁻¹)) * (r ^ n * r)))) * h2
+      rw [e1, e2]
+      exact mul_le_mul_of_nonneg_left c7 (pow_pos hL 2).le
+    exact le_of_mul_le_mul_left c8 (mul_pos hLn hLn)
+  have hm0 : 0 < |m| := (mul_pos hr hL).trans (not_le.mp hm)
+  have hrate := NeoYMSpectralCurriculum.one_mode_rate
+    (mul_pos (mul_pos (mul_pos (pow_pos hd 2) (pow_pos hL 2)) hδ) (div_pos hm0 hL)) hr.le hstep
+  exact hm ((div_le_iff₀ hL).mp hrate)
+
+theorem transferOperator_real_eigenfunction (k : Fin 3 → Nat) {β : ℝ} (hβ : 0 ≤ β)
+    {u : Lp ℂ 2 (sliceHaar k)} {m : ℝ} (hm : m ≠ 0)
+    (hu : transferOperator k β hβ u = (m : ℂ) • u) (part : ℂ →L[ℝ] ℝ)
+    (hpart : ∀ z, |part z| ≤ ‖z‖) :
+    ∃ f : Omega k → ℝ, Measurable f ∧ (∀ a, |f a| ≤ |m|⁻¹ * ‖u‖) ∧
+      (∀ a, ∫ b, transferKernel k β a b * f b ∂sliceHaar k = m * f a) ∧
+      f =ᵐ[sliceHaar k] fun a => part (u a) := by
+  let h : Omega k → ℂ := SymmetricKernelOperator.apply (sliceHaar k) (transferKernel k β) u
+  have hKm := transferKernel_measurable k β
+  have hKb := transferKernel_abs_le_one k β hβ
+  have hh : ∀ a, h a = ∫ b, (transferKernel k β a b : ℂ) * u b ∂sliceHaar k := fun _ => rfl
+  have hup := Lp.aestronglyMeasurable u
+  have hhm : Measurable h := by
+    have e : h = fun a => ∫ b, (transferKernel k β a b : ℂ) * hup.mk _ b ∂sliceHaar k := by
+      funext a
+      rw [hh]
+      exact integral_congr_ae (hup.ae_eq_mk.mono (fun b hb => by simp only; rw [hb]))
+    rw [e]
+    exact (StronglyMeasurable.integral_prod_right' (ν := sliceHaar k)
+      (f := fun q : Omega k × Omega k => (transferKernel k β q.1 q.2 : ℂ) * hup.mk _ q.2)
+      ((Complex.measurable_ofReal.comp hKm).mul
+        (hup.stronglyMeasurable_mk.measurable.comp measurable_snd)).stronglyMeasurable).measurable
+  have hhb : ∀ a, ‖h a‖ ≤ ‖u‖ := SymmetricKernelOperator.norm_apply_le (sliceHaar k)
+    (transferKernel k β) hKb u
+  have hhu : h =ᵐ[sliceHaar k] fun a => (m : ℂ) * u a := by
+    have h1 := transferOperator_apply k β hβ u
+    have h2 := Lp.coeFn_smul (m : ℂ) u
+    rw [← hu] at h2
+    filter_upwards [h1, h2] with a ha hb
+    rw [hh, ← ha, hb]
+    rfl
+  let f : Omega k → ℝ := fun a => m⁻¹ * part (h a)
+  have hfu : f =ᵐ[sliceHaar k] fun a => part (u a) := by
+    filter_upwards [hhu] with a ha
+    have : (m : ℂ) * u a = m • u a := (Complex.real_smul).symm
+    simp only [f]
+    rw [ha, this, map_smul, smul_eq_mul, inv_mul_cancel_left₀ hm]
+  refine ⟨f, (part.continuous.measurable.comp hhm).const_mul _, fun a => ?_, fun a => ?_, hfu⟩
+  · simp only [f]
+    rw [abs_mul, abs_inv]
+    exact mul_le_mul_of_nonneg_left ((hpart _).trans (hhb a)) (inv_nonneg.mpr (abs_nonneg _))
+  · have h1 : ∫ b, transferKernel k β a b * f b ∂sliceHaar k =
+        ∫ b, part ((transferKernel k β a b : ℂ) * u b) ∂sliceHaar k := by
+      refine integral_congr_ae (hfu.mono (fun b hb => ?_))
+      have : (transferKernel k β a b : ℂ) * u b = transferKernel k β a b • u b :=
+        (Complex.real_smul).symm
+      simp only
+      rw [hb, this, map_smul, smul_eq_mul]
+    rw [h1, part.integral_comp_comm
+      (SymmetricKernelOperator.kernel_section_integrable (sliceHaar k) (transferKernel k β) hKm hKb u a),
+      ← hh]
+    simp only [f]
+    rw [mul_inv_cancel_left₀ hm]
+
+/-- **Volume-uniform gap at strong coupling.** If `6720 β ≤ r ≤ 1`, one step contracts the
+vacuum complement by `r` relative to the top eigenvalue, for every spatial volume `k`. -/
+theorem transferOperator_uniform_contraction (k : Fin 3 → Nat) {β r : ℝ} (hβ : 0 ≤ β)
+    (hr : 0 < r) (hr1 : r ≤ 1) (hsmall : 6720 * β ≤ r) {w : Omega k → ℝ}
+    {v : Lp ℂ 2 (sliceHaar k)} (hv : IsTransferVacuum k β hβ w v) (f : Lp ℂ 2 (sliceHaar k))
+    (hf : ⟪v, f⟫_ℂ = 0) :
+    ‖transferOperator k β hβ f‖ ≤ r * ‖transferOperator k β hβ‖ * ‖f‖ := by
+  let T := transferOperator k β hβ
+  let L : ℝ := ‖T‖
+  have hL : 0 < L := transferOperator_norm_pos k β hβ
+  have hsym : ∀ x y, ⟪T x, y⟫_ℂ = ⟪x, T y⟫_ℂ := (transferOperator_selfAdjoint k β hβ).isSymmetric
+  have hTv : T v = (L : ℂ) • v := hv.eigen
+  have hvv : ⟪v, v⟫_ℂ = 1 := by
+    rw [inner_self_eq_norm_sq_to_K, hv.norm]
+    simp
+  -- remove the vacuum
+  let R : Lp ℂ 2 (sliceHaar k) →L[ℂ] Lp ℂ 2 (sliceHaar k) :=
+    (innerSL ℂ v).smulRight ((L : ℂ) • v)
+  have hR : ∀ x, R x = ⟪v, x⟫_ℂ • ((L : ℂ) • v) := fun _ => rfl
+  let S := T - R
+  have hS : ∀ x, S x = T x - ⟪v, x⟫_ℂ • ((L : ℂ) • v) := fun _ => rfl
+  have hRc : IsCompactOperator R := by
+    refine ⟨(fun z : ℂ => z • ((L : ℂ) • v)) '' Metric.closedBall 0 ‖v‖,
+      (isCompact_closedBall _ _).image (continuous_id.smul continuous_const), ?_⟩
+    filter_upwards [Metric.closedBall_mem_nhds (0 : Lp ℂ 2 (sliceHaar k)) one_pos] with x hx
+    refine ⟨⟪v, x⟫_ℂ, ?_, rfl⟩
+    rw [mem_closedBall_zero_iff] at hx ⊢
+    exact (norm_inner_le_norm v x).trans (mul_le_of_le_one_right (norm_nonneg _) hx)
+  have hSc : IsCompactOperator S := (transferOperator_compact k β hβ).sub hRc
+  have hSs : IsSelfAdjoint S := by
+    rw [ContinuousLinearMap.isSelfAdjoint_iff_isSymmetric]
+    intro x y
+    change ⟪S x, y⟫_ℂ = ⟪x, S y⟫_ℂ
+    rw [hS, hS, inner_sub_left, inner_sub_right, hsym, inner_smul_left, inner_smul_left,
+      inner_smul_right, inner_smul_right, inner_conj_symm, Complex.conj_ofReal]
+    ring
+  have hfS : S f = T f := by rw [hS, hf, zero_smul, sub_zero]
+  have hSbound : ‖S‖ ≤ r * L := by
+    by_cases h0 : S = 0
+    · rw [h0, norm_zero]
+      exact (mul_pos hr hL).le
+    obtain ⟨z, u, hu0, hu, hz⟩ := SymmetricKernelOperator.exists_top_eigenvector S hSs hSc h0
+    have hSn : 0 < ‖S‖ := norm_pos_iff.mpr h0
+    have hz0 : z ≠ 0 := by
+      intro h
+      rw [h, norm_zero] at hz
+      exact hSn.ne hz
+    have hvS : ∀ x, ⟪v, S x⟫_ℂ = 0 := by
+      intro x
+      rw [hS, inner_sub_right, ← hsym, hTv, inner_smul_left, inner_smul_right, inner_smul_right,
+        hvv, Complex.conj_ofReal]
+      ring
+    have hvu : ⟪v, u⟫_ℂ = 0 := by
+      have h := hvS u
+      rw [hu, inner_smul_right] at h
+      exact (mul_eq_zero.mp h).resolve_left hz0
+    have hTu : T u = z • u := by
+      rw [← hu, hS, hvu, zero_smul, sub_zero]
+    have hzr : z = ((z.re : ℝ) : ℂ) := by
+      have h1 := hsym u u
+      rw [hTu, inner_smul_left, inner_smul_right] at h1
+      have h2 : ⟪u, u⟫_ℂ ≠ 0 := inner_self_ne_zero.mpr hu0
+      exact (Complex.conj_eq_iff_re.mp (mul_right_cancel₀ h2 h1)).symm
+    set m := z.re with hmdef
+    have hm0 : m ≠ 0 := by
+      intro h
+      rw [h, Complex.ofReal_zero] at hzr
+      exact hz0 hzr
+    have hzm : ‖z‖ = |m| := by rw [hzr, Complex.norm_real, Real.norm_eq_abs]
+    rw [hzr] at hTu
+    rw [← hz, hzm]
+    by_contra hcon
+    -- each real part of `u` is then a multiple of the vacuum
+    have hpart : ∀ part : ℂ →L[ℝ] ℝ, (∀ x, |part x| ≤ ‖x‖) →
+        ∃ c : ℝ, (fun a => part (u a)) =ᵐ[sliceHaar k] fun a => c * w a := by
+      intro part hp
+      obtain ⟨g, g1, g2, g3, g4⟩ := transferOperator_real_eigenfunction k hβ hm0 hTu part hp
+      rcases kernel_eigenvalue_bound k hβ hr hr1 hsmall hv g1 g2 g3 with h | h
+      · exact absurd h hcon
+      · let a₀ : Omega k := fun _ => 1
+        refine ⟨g a₀ / w a₀, g4.symm.trans (Filter.Eventually.of_forall (fun a => ?_))⟩
+        have := h a a₀
+        have h0 := (hv.kernel.pos a₀).ne'
+        simp only
+        rw [div_mul_eq_mul_div, eq_div_iff h0]
+        exact this
+    obtain ⟨c₁, h1⟩ := hpart Complex.reCLM (fun x => Complex.abs_re_le_norm x)
+    obtain ⟨c₂, h2⟩ := hpart Complex.imCLM (fun x => Complex.abs_im_le_norm x)
+    have hprop : u = (⟨c₁, c₂⟩ : ℂ) • v := by
+      apply Lp.ext
+      filter_upwards [h1, h2, hv.coe, Lp.coeFn_smul (⟨c₁, c₂⟩ : ℂ) v] with a e1 e2 e3 e4
+      rw [e4, Pi.smul_apply, e3, smul_eq_mul]
+      apply Complex.ext
+      · simpa using e1
+      · simpa using e2
+    have hc : (⟨c₁, c₂⟩ : ℂ) = 0 := by
+      rw [hprop, inner_smul_right, hvv, mul_one] at hvu
+      exact hvu
+    rw [hc, zero_smul] at hprop
+    exact hu0 hprop
+  calc ‖transferOperator k β hβ f‖ = ‖S f‖ := by rw [hfS]
+    _ ≤ ‖S‖ * ‖f‖ := S.le_opNorm f
+    _ ≤ r * L * ‖f‖ := mul_le_mul_of_nonneg_right hSbound (norm_nonneg _)
+
+/-- **Strong-coupling mass gap in lattice units, uniform in volume.** For `0 < β ≤ 1/6720` the
+gap is at least `log (1 / (6720 β))` on every periodic spatial lattice of the family. -/
+theorem strongCoupling_uniform_gap {β : ℝ} (hβ : 0 < β) (hsmall : 6720 * β ≤ 1)
+    (k : Fin 3 → Nat) : HasLatticeGap k β hβ.le (Real.log (1 / (6720 * β))) := by
+  intro w v hv f hf
+  have hr : 0 < 6720 * β := by positivity
+  have h := transferOperator_uniform_contraction k hβ.le hr hsmall le_rfl hv f hf
+  rwa [one_div, Real.log_inv, neg_neg, Real.exp_log hr]
+
+theorem strongCoupling_gap_pos {β : ℝ} (hβ : 0 < β) (hsmall : 6720 * β < 1) :
+    0 < Real.log (1 / (6720 * β)) :=
+  Real.log_pos ((one_lt_div (by positivity)).mpr hsmall)
+#print axioms kernel_eigenvalue_bound
+#print axioms transferOperator_uniform_contraction
+#print axioms strongCoupling_uniform_gap
+end
+end AxiomWilsonStationaryCandidate
+
+/-! FIN-C04.STAT The time-stationary Wilson law at fixed spatial volume: a consistent, normalized,
+shift-invariant family of finite-window laws, and its identification as the limit of the actual
+periodic Wilson measure as the time period tends to infinity. -/
+namespace AxiomWilsonStationaryCandidate.SymmetricKernelOperator
+open MeasureTheory Filter Topology
+open scoped ENNReal
+noncomputable section
+variable {X : Type*} [MeasurableSpace X] (μ : Measure X) [IsProbabilityMeasure μ]
+
+theorem mul_le_one_aux {a b : ℝ} (ha : a ≤ 1) (hb0 : 0 ≤ b) (hb : b ≤ 1) : a * b ≤ 1 :=
+  (mul_le_mul_of_nonneg_right ha hb0).trans ((one_mul b).le.trans hb)
+
+/-- Product of kernel values along a path. -/
+def pathProd (K : X → X → ℝ) (n : ℕ) (C : Fin (n + 1) → X) : ℝ :=
+  ∏ s : Fin n, K (C s.castSucc) (C s.succ)
+
+/-- Density of a stationary window of `m + 1` consecutive slices. -/
+def windowDensity (K : X → X → ℝ) (lam : ℝ) (w : X → ℝ) (m : ℕ) (A : Fin (m + 1) → X) : ℝ :=
+  w (A 0) * pathProd K m A * w (A (Fin.last m)) / lam ^ m
+
+def windowLaw (K : X → X → ℝ) (lam : ℝ) (w : X → ℝ) (m : ℕ) : Measure (Fin (m + 1) → X) :=
+  (Measure.pi (fun _ => μ)).withDensity (fun A => ENNReal.ofReal (windowDensity K lam w m A))
+
+omit [MeasurableSpace X] in
+theorem pathProd_cons (K : X → X → ℝ) (n : ℕ) (b : X) (C : Fin (n + 1) → X) :
+    pathProd K (n + 1) (Fin.cons b C) = K b (C 0) * pathProd K n C := by
+  unfold pathProd
+  rw [Fin.prod_univ_succ]
+  rfl
+
+omit [MeasurableSpace X] in
+theorem pathProd_snoc (K : X → X → ℝ) (n : ℕ) (b : X) (C : Fin (n + 1) → X) :
+    pathProd K (n + 1) (Fin.snoc C b) = pathProd K n C * K (C (Fin.last n)) b := by
+  unfold pathProd
+  rw [Fin.prod_univ_castSucc]
+  congr 1
+  · refine Finset.prod_congr rfl (fun s _ => ?_)
+    rw [Fin.snoc_castSucc, Fin.succ_castSucc, Fin.snoc_castSucc]
+  · rw [Fin.snoc_castSucc, Fin.succ_last, Fin.snoc_last]
+
+theorem pathProd_measurable {K : X → X → ℝ} (hK : Measurable (Function.uncurry K)) (n : ℕ) :
+    Measurable (pathProd K n) :=
+  Finset.measurable_fun_prod _ (fun s _ => Measurable.comp (g := Function.uncurry K)
+    (f := fun C : Fin (n + 1) → X => (C s.castSucc, C s.succ)) hK
+    ((measurable_pi_apply _).prodMk (measurable_pi_apply _)))
+
+omit [MeasurableSpace X] in
+theorem pathProd_bounds {K : X → X → ℝ} (h0 : ∀ x y, 0 < K x y) (h1 : ∀ x y, K x y ≤ 1) (n : ℕ)
+    (C : Fin (n + 1) → X) : 0 < pathProd K n C ∧ pathProd K n C ≤ 1 :=
+  ⟨Finset.prod_pos (fun _ _ => h0 _ _), Finset.prod_le_one₀ (fun _ _ => (h0 _ _).le) (fun _ _ => h1 _ _)⟩
+
+theorem consMap_preserving (n : ℕ) :
+    MeasurePreserving (fun q : X × (Fin n → X) => (Fin.cons q.1 q.2 : Fin (n + 1) → X))
+      (μ.prod (Measure.pi (fun _ => μ))) (Measure.pi (fun _ => μ)) := by
+  have hm : Measurable (fun q : X × (Fin n → X) => (Fin.cons q.1 q.2 : Fin (n + 1) → X)) := by
+    refine Measurable.of_eval (fun j => Fin.cases ?_ (fun j => ?_) j)
+    · exact measurable_fst
+    · exact (measurable_pi_apply j).comp measurable_snd
+  refine ⟨hm, (Measure.pi_eq (fun s hs => ?_)).symm⟩
+  rw [Measure.map_apply hm (MeasurableSet.univ_pi hs)]
+  have hp : (fun q : X × (Fin n → X) => (Fin.cons q.1 q.2 : Fin (n + 1) → X)) ⁻¹' (Set.univ.pi s) =
+      s 0 ×ˢ (Set.univ.pi (fun j => s j.succ)) := by
+    ext q
+    simp only [Set.mem_preimage, Set.mem_univ_pi, Set.mem_prod, Fin.forall_fin_succ, Fin.cons_zero,
+      Fin.cons_succ]
+  rw [hp, Measure.prod_prod, Measure.pi_pi, Fin.prod_univ_succ]
+
+theorem snocMap_preserving (n : ℕ) :
+    MeasurePreserving (fun q : X × (Fin n → X) => (Fin.snoc q.2 q.1 : Fin (n + 1) → X))
+      (μ.prod (Measure.pi (fun _ => μ))) (Measure.pi (fun _ => μ)) := by
+  have hm : Measurable (fun q : X × (Fin n → X) => (Fin.snoc q.2 q.1 : Fin (n + 1) → X)) := by
+    refine Measurable.of_eval (fun j => Fin.lastCases ?_ (fun j => ?_) j)
+    · simp only [Fin.snoc_last]
+      exact measurable_fst
+    · simp only [Fin.snoc_castSucc]
+      exact (measurable_pi_apply j).comp measurable_snd
+  refine ⟨hm, (Measure.pi_eq (fun s hs => ?_)).symm⟩
+  rw [Measure.map_apply hm (MeasurableSet.univ_pi hs)]
+  have hp : (fun q : X × (Fin n → X) => (Fin.snoc q.2 q.1 : Fin (n + 1) → X)) ⁻¹' (Set.univ.pi s) =
+      s (Fin.last n) ×ˢ (Set.univ.pi (fun j => s j.castSucc)) := by
+    ext q
+    simp only [Set.mem_preimage, Set.mem_univ_pi, Set.mem_prod, Fin.forall_fin_succ', Fin.snoc_last,
+      Fin.snoc_castSucc]
+    exact and_comm
+  rw [hp, Measure.prod_prod, Measure.pi_pi, Fin.prod_univ_castSucc, mul_comm]
+
+/-- Integrating one coordinate out of a density gives the marginal law. -/
+theorem marginal_law {Y Z : Type*} [MeasurableSpace Y] [MeasurableSpace Z] {ν : Measure Y}
+    [SFinite ν] {π : Measure Z} {e : X × Y → Z} (he : MeasurePreserving e (μ.prod ν) π)
+    {q : Z → Y} (hq : Measurable q) (hqe : ∀ b y, q (e (b, y)) = y) {ρ : Z → ℝ} (hρ : Measurable ρ)
+    (hρ0 : ∀ z, 0 ≤ ρ z) {ρ' : Y → ℝ} (hi : ∀ y, Integrable (fun b => ρ (e (b, y))) μ)
+    (hρ' : ∀ y, ∫ b, ρ (e (b, y)) ∂μ = ρ' y) :
+    (π.withDensity (fun z => ENNReal.ofReal (ρ z))).map q =
+      ν.withDensity (fun y => ENNReal.ofReal (ρ' y)) := by
+  ext S hS
+  have hm : Measurable (fun z => ENNReal.ofReal (ρ z)) := hρ.ennreal_ofReal
+  rw [Measure.map_apply hq hS, withDensity_apply _ (hq hS), withDensity_apply _ hS,
+    ← lintegral_indicator (hq hS), ← lintegral_indicator hS, ← he.map_eq,
+    lintegral_map (hm.indicator (hq hS)) he.measurable]
+  refine (lintegral_prod_symm _
+    ((hm.indicator (hq hS)).comp he.measurable).aemeasurable).trans ?_
+  refine lintegral_congr (fun y => ?_)
+  change ∫⁻ b, (q ⁻¹' S).indicator (fun z => ENNReal.ofReal (ρ z)) (e (b, y)) ∂μ = _
+  have h1 : ∀ b, (q ⁻¹' S).indicator (fun z => ENNReal.ofReal (ρ z)) (e (b, y)) =
+      S.indicator (fun _ => ENNReal.ofReal (ρ (e (b, y)))) y := by
+    intro b
+    by_cases h : y ∈ S
+    · rw [Set.indicator_of_mem h, Set.indicator_of_mem (by simpa [hqe] using h)]
+    · rw [Set.indicator_of_notMem h, Set.indicator_of_notMem (by simpa [hqe] using h)]
+  by_cases h : y ∈ S
+  · simp only [h1, Set.indicator_of_mem h]
+    rw [← ofReal_integral_eq_lintegral_ofReal (hi y) (Filter.Eventually.of_forall (fun _ => hρ0 _)),
+      hρ']
+  · simp only [h1, Set.indicator_of_notMem h, lintegral_zero]
+
+section Window
+variable {K : X → X → ℝ} (hK : Measurable (Function.uncurry K)) (h0 : ∀ x y, 0 < K x y)
+  (h1 : ∀ x y, K x y ≤ 1) (hs : ∀ x y, K x y = K y x) {lam : ℝ} (hl : 0 < lam) {w : X → ℝ}
+  (hw : IsKernelGroundState μ K lam w)
+
+omit [IsProbabilityMeasure μ] in
+include hK hw in
+theorem windowDensity_measurable (m : ℕ) : Measurable (windowDensity K lam w m) :=
+  (((hw.measurable.comp (measurable_pi_apply 0)).mul (pathProd_measurable hK m)).mul
+    (hw.measurable.comp (measurable_pi_apply (Fin.last m)))).div_const _
+
+omit [IsProbabilityMeasure μ] in
+include h0 h1 hl hw in
+theorem windowDensity_bounds (m : ℕ) (A : Fin (m + 1) → X) :
+    0 ≤ windowDensity K lam w m A ∧ windowDensity K lam w m A ≤ lam⁻¹ * lam⁻¹ / lam ^ m := by
+  have hp := pathProd_bounds h0 h1 m A
+  have hli := (inv_pos.mpr hl).le
+  constructor
+  · exact div_nonneg (mul_nonneg (mul_nonneg (hw.pos _).le hp.1.le) (hw.pos _).le)
+      (pow_pos hl m).le
+  · refine div_le_div_of_nonneg_right ?_ (pow_pos hl m).le
+    refine mul_le_mul ?_ (hw.le _) (hw.pos _).le hli
+    exact (mul_le_of_le_one_right (hw.pos _).le hp.2).trans (hw.le _)
+
+include hK h0 h1 hs hl hw in
+/-- Dropping the first slice of a window leaves the window law: stationarity in time. -/
+theorem windowLaw_tail (m : ℕ) :
+    (windowLaw μ K lam w (m + 1)).map (fun A => fun s : Fin (m + 1) => A s.succ) =
+      windowLaw μ K lam w m := by
+  refine marginal_law μ (consMap_preserving μ (m + 1))
+    (Measurable.of_eval (fun s => measurable_pi_apply _)) (fun b y => rfl)
+    (windowDensity_measurable μ hK hw (m + 1))
+    (fun A => (windowDensity_bounds μ h0 h1 hl hw (m + 1) A).1) (fun A => ?_) (fun A => ?_)
+  · refine Integrable.of_bound ((windowDensity_measurable μ hK hw (m + 1)).comp
+      ((consMap_preserving μ (m + 1)).measurable.comp
+        (measurable_id.prodMk measurable_const))).aestronglyMeasurable
+      (lam⁻¹ * lam⁻¹ / lam ^ (m + 1)) (Filter.Eventually.of_forall (fun b => ?_))
+    have h := windowDensity_bounds μ h0 h1 hl hw (m + 1) (Fin.cons b A : Fin (m + 1 + 1) → X)
+    change ‖windowDensity K lam w (m + 1) (Fin.cons b A : Fin (m + 1 + 1) → X)‖ ≤ _
+    rw [Real.norm_eq_abs, abs_of_nonneg h.1]
+    exact h.2
+  · have e : (fun b => windowDensity K lam w (m + 1) (Fin.cons b A : Fin (m + 1 + 1) → X)) =
+        fun b => (pathProd K m A * w (A (Fin.last m)) / lam ^ (m + 1)) * (K (A 0) b * w b) := by
+      funext b
+      unfold windowDensity
+      rw [pathProd_cons, hs b (A 0)]
+      change w b * (K (A 0) b * pathProd K m A) * w (A (Fin.last m)) / lam ^ (m + 1) = _
+      ring
+    simp only [e]
+    rw [integral_const_mul, hw.eigen]
+    unfold windowDensity
+    have := hl.ne'
+    rw [pow_succ]
+    field_simp
+
+include hK h0 h1 hl hw in
+/-- Dropping the last slice of a window leaves the window law: consistency. -/
+theorem windowLaw_init (m : ℕ) :
+    (windowLaw μ K lam w (m + 1)).map (fun A => fun s : Fin (m + 1) => A s.castSucc) =
+      windowLaw μ K lam w m := by
+  refine marginal_law μ (snocMap_preserving μ (m + 1))
+    (Measurable.of_eval (fun s => measurable_pi_apply _))
+    (fun b y => funext (fun s => Fin.snoc_castSucc (α := fun _ => X) b y s))
+    (windowDensity_measurable μ hK hw (m + 1))
+    (fun A => (windowDensity_bounds μ h0 h1 hl hw (m + 1) A).1) (fun A => ?_) (fun A => ?_)
+  · refine Integrable.of_bound ((windowDensity_measurable μ hK hw (m + 1)).comp
+      ((snocMap_preserving μ (m + 1)).measurable.comp
+        (measurable_id.prodMk measurable_const))).aestronglyMeasurable
+      (lam⁻¹ * lam⁻¹ / lam ^ (m + 1)) (Filter.Eventually.of_forall (fun b => ?_))
+    have h := windowDensity_bounds μ h0 h1 hl hw (m + 1) (Fin.snoc A b : Fin (m + 1 + 1) → X)
+    change ‖windowDensity K lam w (m + 1) (Fin.snoc A b : Fin (m + 1 + 1) → X)‖ ≤ _
+    rw [Real.norm_eq_abs, abs_of_nonneg h.1]
+    exact h.2
+  · have e : (fun b => windowDensity K lam w (m + 1) (Fin.snoc A b : Fin (m + 1 + 1) → X)) =
+        fun b => (w (A 0) * pathProd K m A / lam ^ (m + 1)) * (K (A (Fin.last m)) b * w b) := by
+      funext b
+      unfold windowDensity
+      have z : (Fin.snoc A b : Fin (m + 1 + 1) → X) 0 = A 0 :=
+        Fin.snoc_castSucc (α := fun _ => X) b A 0
+      rw [pathProd_snoc, Fin.snoc_last, z]
+      ring
+    simp only [e]
+    rw [integral_const_mul, hw.eigen]
+    unfold windowDensity
+    have := hl.ne'
+    rw [pow_succ]
+    field_simp
+
+include hK h0 h1 hl hw in
+theorem windowLaw_probability (m : ℕ) : IsProbabilityMeasure (windowLaw μ K lam w m) := by
+  induction m with
+  | zero =>
+    constructor
+    have hd : ∀ A : Fin 1 → X, windowDensity K lam w 0 A = w (A 0) ^ 2 := by
+      intro A
+      unfold windowDensity pathProd
+      simp only [Finset.univ_eq_empty, Finset.prod_empty, mul_one, pow_zero, div_one]
+      exact (pow_two _).symm
+    have hi : Integrable (fun x => w x ^ 2) μ := by
+      by_contra h
+      have := hw.normalized
+      rw [integral_undef h] at this
+      exact zero_ne_one this
+    unfold windowLaw
+    rw [withDensity_apply _ MeasurableSet.univ, Measure.restrict_univ]
+    simp only [hd]
+    have hp := measurePreserving_eval (fun _ : Fin 1 => μ) 0
+    have h2 := lintegral_map (μ := Measure.pi (fun _ : Fin 1 => μ))
+      ((hw.measurable.pow_const 2).ennreal_ofReal) hp.measurable
+    rw [hp.map_eq] at h2
+    refine h2.symm.trans ?_
+    rw [← ofReal_integral_eq_lintegral_ofReal hi (Filter.Eventually.of_forall (fun _ => sq_nonneg _)),
+      hw.normalized, ENNReal.ofReal_one]
+  | succ m ih =>
+    constructor
+    have h : ((windowLaw μ K lam w (m + 1)).map (fun A => fun s : Fin (m + 1) => A s.castSucc))
+        Set.univ = windowLaw μ K lam w m Set.univ := by rw [windowLaw_init μ hK h0 h1 hl hw m]
+    rw [Measure.map_apply (Measurable.of_eval (fun s => measurable_pi_apply _)) MeasurableSet.univ,
+      Set.preimage_univ] at h
+    exact h.trans measure_univ
+
+omit [IsProbabilityMeasure μ] in
+include hK h0 h1 hl hw in
+theorem integral_windowLaw (m : ℕ) (F : (Fin (m + 1) → X) → ℝ) :
+    ∫ A, F A ∂windowLaw μ K lam w m =
+      ∫ A, windowDensity K lam w m A * F A ∂Measure.pi (fun _ => μ) := by
+  unfold windowLaw
+  rw [integral_withDensity_eq_integral_toReal_smul
+    ((windowDensity_measurable μ hK hw m).ennreal_ofReal)
+    (Filter.Eventually.of_forall (fun _ => ENNReal.ofReal_lt_top))]
+  refine integral_congr_ae (Filter.Eventually.of_forall (fun A => ?_))
+  change (ENNReal.ofReal (windowDensity K lam w m A)).toReal • F A = _
+  rw [ENNReal.toReal_ofReal (windowDensity_bounds μ h0 h1 hl hw m A).1, smul_eq_mul]
+end Window
+
+/-- Iterated kernel with `n` intermediate points. -/
+def kpow (K : X → X → ℝ) : ℕ → X → X → ℝ
+  | 0, a, b => K a b
+  | n + 1, a, b => ∫ c, K a c * kpow K n c b ∂μ
+
+section Paths
+variable {K : X → X → ℝ} (hK : Measurable (Function.uncurry K)) (h0 : ∀ x y, 0 < K x y)
+  (h1 : ∀ x y, K x y ≤ 1)
+
+include hK in
+theorem kpow_measurable (n : ℕ) : Measurable (Function.uncurry (kpow μ K n)) := by
+  induction n with
+  | zero => exact hK
+  | succ n ih =>
+    have h : Measurable (fun q : (X × X) × X => K q.1.1 q.2 * kpow μ K n q.2 q.1.2) :=
+      (Measurable.comp (g := Function.uncurry K) (f := fun q : (X × X) × X => (q.1.1, q.2)) hK
+        ((measurable_fst.comp measurable_fst).prodMk measurable_snd)).mul
+      (Measurable.comp (g := Function.uncurry (kpow μ K n))
+        (f := fun q : (X × X) × X => (q.2, q.1.2)) ih
+        (measurable_snd.prodMk (measurable_snd.comp measurable_fst)))
+    exact (StronglyMeasurable.integral_prod_right' (ν := μ) h.stronglyMeasurable).measurable
+
+include h0 h1 in
+theorem kpow_abs_le_one (n : ℕ) (a b : X) : |kpow μ K n a b| ≤ 1 := by
+  induction n generalizing a with
+  | zero =>
+    change |K a b| ≤ 1
+    rw [abs_of_pos (h0 a b)]
+    exact h1 a b
+  | succ n ih =>
+    have h := norm_integral_le_of_norm_le_const (μ := μ) (C := 1)
+      (f := fun c => K a c * kpow μ K n c b) (Filter.Eventually.of_forall (fun c => by
+        rw [norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, abs_of_pos (h0 a c)]
+        exact mul_le_one_aux (h1 a c) (abs_nonneg _) (ih c)))
+    rw [probReal_univ, mul_one, Real.norm_eq_abs] at h
+    exact h
+
+include hK h0 h1 in
+theorem integral_path (n : ℕ) (a b : X) :
+    ∫ C : Fin (n + 1) → X, K a (C 0) * pathProd K n C * K (C (Fin.last n)) b
+      ∂Measure.pi (fun _ => μ) = kpow μ K (n + 1) a b := by
+  induction n generalizing a with
+  | zero =>
+    have hp := measurePreserving_eval (fun _ : Fin 1 => μ) 0
+    have hm : Measurable (fun c => K a c * K c b) :=
+      (hK.comp (measurable_const.prodMk measurable_id)).mul
+        (hK.comp (measurable_id.prodMk measurable_const))
+    have h2 := integral_map (μ := Measure.pi (fun _ : Fin 1 => μ)) hp.measurable.aemeasurable
+      (f := fun c => K a c * K c b) hm.aestronglyMeasurable
+    rw [hp.map_eq] at h2
+    refine Eq.trans ?_ h2.symm
+    refine integral_congr_ae (Filter.Eventually.of_forall (fun C => ?_))
+    unfold pathProd
+    simp only [Finset.univ_eq_empty, Finset.prod_empty, mul_one]
+    rfl
+  | succ n ih =>
+    have hp := consMap_preserving μ (n + 1)
+    have hm : Measurable (fun C : Fin (n + 1 + 1) → X =>
+        K a (C 0) * pathProd K (n + 1) C * K (C (Fin.last (n + 1))) b) :=
+      ((Measurable.comp (g := Function.uncurry K) (f := fun C : Fin (n + 1 + 1) → X => (a, C 0)) hK
+        (measurable_const.prodMk (measurable_pi_apply _))).mul (pathProd_measurable hK (n + 1))).mul
+        (Measurable.comp (g := Function.uncurry K)
+          (f := fun C : Fin (n + 1 + 1) → X => (C (Fin.last (n + 1)), b)) hK
+          ((measurable_pi_apply _).prodMk measurable_const))
+    have hb : ∀ C : Fin (n + 1 + 1) → X,
+        ‖K a (C 0) * pathProd K (n + 1) C * K (C (Fin.last (n + 1))) b‖ ≤ 1 := by
+      intro C
+      have p := pathProd_bounds h0 h1 (n + 1) C
+      rw [Real.norm_eq_abs, abs_of_pos (mul_pos (mul_pos (h0 _ _) p.1) (h0 _ _))]
+      exact mul_le_one_aux (mul_le_one_aux (h1 _ _) p.1.le p.2) (h0 _ _).le (h1 _ _)
+    have hi : Integrable _ (Measure.pi (fun _ : Fin (n + 1 + 1) => μ)) :=
+      Integrable.of_bound hm.aestronglyMeasurable 1 (Filter.Eventually.of_forall hb)
+    conv_lhs => rw [← hp.map_eq]
+    rw [integral_map hp.measurable.aemeasurable hm.aestronglyMeasurable]
+    refine (integral_prod _ (hp.integrable_comp_of_integrable hi)).trans ?_
+    change _ = ∫ c, K a c * kpow μ K (n + 1) c b ∂μ
+    refine integral_congr_ae (Filter.Eventually.of_forall (fun c => ?_))
+    simp only
+    rw [← ih c, ← integral_const_mul]
+    refine integral_congr_ae (Filter.Eventually.of_forall (fun C => ?_))
+    change K a c * pathProd K (n + 1) (Fin.cons c C : Fin (n + 1 + 1) → X) *
+      K (C (Fin.last n)) b = _
+    rw [pathProd_cons]
+    ring
+
+theorem appendMap_preserving (p q : ℕ) :
+    MeasurePreserving (fun x : (Fin p → X) × (Fin q → X) => (Fin.append x.1 x.2 : Fin (p + q) → X))
+      ((Measure.pi (fun _ => μ)).prod (Measure.pi (fun _ => μ))) (Measure.pi (fun _ => μ)) := by
+  have hm : Measurable (fun x : (Fin p → X) × (Fin q → X) =>
+      (Fin.append x.1 x.2 : Fin (p + q) → X)) := by
+    refine Measurable.of_eval (fun j => Fin.addCases (fun j => ?_) (fun j => ?_) j)
+    · simp only [Fin.append_left]
+      exact (measurable_pi_apply j).comp measurable_fst
+    · simp only [Fin.append_right]
+      exact (measurable_pi_apply j).comp measurable_snd
+  refine ⟨hm, (Measure.pi_eq (fun s hs => ?_)).symm⟩
+  rw [Measure.map_apply hm (MeasurableSet.univ_pi hs)]
+  have hp : (fun x : (Fin p → X) × (Fin q → X) => (Fin.append x.1 x.2 : Fin (p + q) → X)) ⁻¹'
+      (Set.univ.pi s) = (Set.univ.pi (fun j => s (Fin.castAdd q j))) ×ˢ
+        (Set.univ.pi (fun j => s (Fin.natAdd p j))) := by
+    ext x
+    simp only [Set.mem_preimage, Set.mem_univ_pi, Set.mem_prod]
+    constructor
+    · intro h
+      exact ⟨fun j => by simpa using h (Fin.castAdd q j), fun j => by simpa using h (Fin.natAdd p j)⟩
+    · rintro ⟨h1, h2⟩ j
+      refine Fin.addCases (fun j => ?_) (fun j => ?_) j
+      · simpa using h1 j
+      · simpa using h2 j
+  rw [hp, Measure.prod_prod, Measure.pi_pi, Measure.pi_pi, Fin.prod_univ_add]
+
+/-- Cyclic successor. -/
+def cycNext {N : ℕ} (j : Fin N) : Fin N := ⟨(j.val + 1) % N, Nat.mod_lt _ (Fin.pos j)⟩
+
+omit [MeasurableSpace X] in
+theorem cyclic_append (K : X → X → ℝ) (m n : ℕ) (B : Fin (m + 1) → X) (C : Fin (n + 1) → X) :
+    ∏ j : Fin ((m + 1) + (n + 1)), K ((Fin.append B C : Fin ((m + 1) + (n + 1)) → X) j)
+      ((Fin.append B C : Fin ((m + 1) + (n + 1)) → X) (cycNext j)) =
+    pathProd K m B * (K (B (Fin.last m)) (C 0) * pathProd K n C * K (C (Fin.last n)) (B 0)) := by
+  have e1 : ∀ s : Fin m, cycNext (Fin.castAdd (n + 1) s.castSucc) = Fin.castAdd (n + 1) s.succ := by
+    intro s
+    apply Fin.ext
+    simp only [cycNext, Fin.val_castAdd, Fin.val_castSucc, Fin.val_succ]
+    exact Nat.mod_eq_of_lt (by omega)
+  have e2 : cycNext (Fin.castAdd (n + 1) (Fin.last m)) = Fin.natAdd (m + 1) (0 : Fin (n + 1)) := by
+    apply Fin.ext
+    simp only [cycNext, Fin.val_castAdd, Fin.val_last, Fin.val_natAdd, Fin.val_zero]
+    exact Nat.mod_eq_of_lt (by omega)
+  have e3 : ∀ s : Fin n, cycNext (Fin.natAdd (m + 1) s.castSucc) = Fin.natAdd (m + 1) s.succ := by
+    intro s
+    apply Fin.ext
+    simp only [cycNext, Fin.val_natAdd, Fin.val_castSucc, Fin.val_succ]
+    exact Nat.mod_eq_of_lt (by omega)
+  have e4 : cycNext (Fin.natAdd (m + 1) (Fin.last n)) = Fin.castAdd (n + 1) (0 : Fin (m + 1)) := by
+    apply Fin.ext
+    simp only [cycNext, Fin.val_natAdd, Fin.val_last, Fin.val_castAdd, Fin.val_zero]
+    rw [show m + 1 + n + 1 = m + 1 + (n + 1) by omega, Nat.mod_self]
+  rw [Fin.prod_univ_add, Fin.prod_univ_castSucc, Fin.prod_univ_castSucc]
+  simp only [e1, e2, e3, e4, Fin.append_left, Fin.append_right]
+  unfold pathProd
+  ring
+
+/-- First `m + 1` coordinates, read cyclically so that the map is total. -/
+def firstSlices {N : ℕ} (hN : 0 < N) (m : ℕ) (A : Fin N → X) : Fin (m + 1) → X :=
+  fun s => A ⟨s.val % N, Nat.mod_lt _ hN⟩
+
+include hK h0 h1 in
+/-- The cyclic path integral of a window observable. -/
+theorem cyclic_integral {N : ℕ} (hN : 0 < N) (m n : ℕ) (hmn : N = (m + 1) + (n + 1))
+    {F : (Fin (m + 1) → X) → ℝ} (hF : Measurable F) {M : ℝ} (hM : ∀ B, |F B| ≤ M) :
+    ∫ A : Fin N → X, F (firstSlices hN m A) * ∏ j, K (A j) (A (cycNext j))
+      ∂Measure.pi (fun _ => μ) =
+    ∫ B, F B * (pathProd K m B * kpow μ K (n + 1) (B (Fin.last m)) (B 0))
+      ∂Measure.pi (fun _ => μ) := by
+  subst hmn
+  have hp := appendMap_preserving μ (m + 1) (n + 1)
+  have hfs : Measurable (firstSlices (X := X) hN m) :=
+    Measurable.of_eval (fun s => measurable_pi_apply _)
+  have hm : Measurable (fun A : Fin ((m + 1) + (n + 1)) → X =>
+      F (firstSlices hN m A) * ∏ j, K (A j) (A (cycNext j))) :=
+    (hF.comp hfs).mul (Finset.measurable_fun_prod _ (fun j _ =>
+      Measurable.comp (g := Function.uncurry K)
+        (f := fun A : Fin ((m + 1) + (n + 1)) → X => (A j, A (cycNext j))) hK
+        ((measurable_pi_apply _).prodMk (measurable_pi_apply _))))
+  have hi : Integrable (fun A : Fin ((m + 1) + (n + 1)) → X =>
+      F (firstSlices hN m A) * ∏ j, K (A j) (A (cycNext j))) (Measure.pi (fun _ => μ)) := by
+    refine Integrable.of_bound hm.aestronglyMeasurable M (Filter.Eventually.of_forall (fun A => ?_))
+    have q0 : 0 ≤ ∏ j, K (A j) (A (cycNext j)) := Finset.prod_nonneg (fun _ _ => (h0 _ _).le)
+    have q1 : ∏ j, K (A j) (A (cycNext j)) ≤ 1 :=
+      Finset.prod_le_one₀ (fun _ _ => (h0 _ _).le) (fun _ _ => h1 _ _)
+    rw [norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, abs_of_nonneg q0]
+    exact (mul_le_of_le_one_right (abs_nonneg _) q1).trans (hM _)
+  conv_lhs => rw [← hp.map_eq]
+  rw [integral_map hp.measurable.aemeasurable hm.aestronglyMeasurable]
+  refine (integral_prod _ (hp.integrable_comp_of_integrable hi)).trans ?_
+  refine integral_congr_ae (Filter.Eventually.of_forall (fun B => ?_))
+  have hfst : ∀ C : Fin (n + 1) → X,
+      firstSlices hN m (Fin.append B C : Fin ((m + 1) + (n + 1)) → X) = B := by
+    intro C
+    funext s
+    have e : (⟨s.val % ((m + 1) + (n + 1)), Nat.mod_lt _ hN⟩ : Fin ((m + 1) + (n + 1))) =
+        Fin.castAdd (n + 1) s := Fin.ext (Nat.mod_eq_of_lt (by have := s.isLt; omega))
+    unfold firstSlices
+    rw [e, Fin.append_left]
+  have hall : ∀ C : Fin (n + 1) → X,
+      F (firstSlices hN m (Fin.append B C : Fin ((m + 1) + (n + 1)) → X)) *
+        ∏ j, K ((Fin.append B C : Fin ((m + 1) + (n + 1)) → X) j)
+          ((Fin.append B C : Fin ((m + 1) + (n + 1)) → X) (cycNext j)) =
+      F B * (pathProd K m B *
+        (K (B (Fin.last m)) (C 0) * pathProd K n C * K (C (Fin.last n)) (B 0))) := by
+    intro C
+    rw [hfst, cyclic_append]
+  refine (integral_congr_ae (Filter.Eventually.of_forall hall)).trans ?_
+  rw [integral_const_mul, integral_const_mul, integral_path μ hK h0 h1]
+end Paths
+end
+end AxiomWilsonStationaryCandidate.SymmetricKernelOperator
+
+/-! FIN-C04.STAT for the actual SU(2) Wilson measure. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory TopologicalSpace MassGapArchive.ConstructedDomain Filter Topology
+open SymmetricKernelOperator
+open scoped ENNReal ComplexConjugate InnerProductSpace
+local instance : CompactSpace SU2 := su2_compactSpace
+local instance : IsTopologicalGroup SU2 := su2_topological_group
+local instance : SecondCountableTopology Mat2 :=
+  inferInstanceAs (SecondCountableTopology (Fin 2 → Fin 2 → ℂ))
+local instance : SecondCountableTopology SU2 :=
+  Topology.IsInducing.subtypeVal.secondCountableTopology
+noncomputable section
+local instance : MeasurableSpace SU2 := borel SU2
+local instance : BorelSpace SU2 := ⟨rfl⟩
+local instance : IsProbabilityMeasure su2NormalizedHaar := ⟨su2NormalizedHaar_univ⟩
+
+theorem transferKernel_pos (k : Fin 3 → Nat) {β : ℝ} (hβ : 0 ≤ β) (a b : Omega k) :
+    0 < transferKernel k β a b :=
+  (transferFloor_pos k β).trans_le (transferKernel_bounds k β hβ a b).1
+
+/-- Law of `m + 1` consecutive time slices of the infinite-time theory at fixed spatial volume. -/
+def stationaryWilsonLaw (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (w : Omega k → ℝ) (m : ℕ) :
+    Measure (Fin (m + 1) → Omega k) :=
+  windowLaw (sliceHaar k) (transferKernel k β) ‖transferOperator k β hβ‖ w m
+
+/-- The window laws are probability measures, are consistent, and are invariant under the time
+shift. -/
+theorem stationaryWilsonLaw_stationary (k : Fin 3 → Nat) {β : ℝ} {hβ : 0 ≤ β} {w : Omega k → ℝ}
+    {v : Lp ℂ 2 (sliceHaar k)} (hv : IsTransferVacuum k β hβ w v) (m : ℕ) :
+    IsProbabilityMeasure (stationaryWilsonLaw k β hβ w m) ∧
+    (stationaryWilsonLaw k β hβ w (m + 1)).map (fun A => fun s : Fin (m + 1) => A s.castSucc) =
+      stationaryWilsonLaw k β hβ w m ∧
+    (stationaryWilsonLaw k β hβ w (m + 1)).map (fun A => fun s : Fin (m + 1) => A s.succ) =
+      stationaryWilsonLaw k β hβ w m := by
+  have hK : Measurable (Function.uncurry (transferKernel k β)) := transferKernel_measurable k β
+  have h0 := transferKernel_pos k hβ
+  have h1 : ∀ a b, transferKernel k β a b ≤ 1 := fun a b => (transferKernel_bounds k β hβ a b).2
+  have hL := transferOperator_norm_pos k β hβ
+  exact ⟨windowLaw_probability _ hK h0 h1 hL hv.kernel m,
+    windowLaw_init _ hK h0 h1 hL hv.kernel m,
+    windowLaw_tail _ hK h0 h1 (transferKernel_symm k β) hL hv.kernel m⟩
+
+/-- Iterated kernels converge to the vacuum projection at the fixed-volume gap rate. -/
+theorem kpow_vacuum_bound (k : Fin 3 → Nat) {β : ℝ} {hβ : 0 ≤ β} {w : Omega k → ℝ}
+    {v : Lp ℂ 2 (sliceHaar k)} (hv : IsTransferVacuum k β hβ w v) (n : ℕ) (a b : Omega k) :
+    |kpow (sliceHaar k) (transferKernel k β) (n + 1) a b -
+      ‖transferOperator k β hβ‖ ^ (n + 2) * (w a * w b)| ≤
+      (‖transferOperator k β hβ‖ * (1 - transferFloor k β * ‖transferOperator k β hβ‖)) ^ n * 2 := by
+  have hL := transferOperator_norm_pos k β hβ
+  have hK : Measurable (Function.uncurry (transferKernel k β)) := transferKernel_measurable k β
+  have hb := transferKernel_abs_le_one k β hβ
+  have hw := hv.kernel
+  have hgap := hv.decay
+  have hTapp := transferOperator_apply k β hβ
+  have hTe := hv.eigen
+  set T := transferOperator k β hβ with hT
+  set L := ‖T‖ with hLdef
+  -- the column of the kernel at `b`, minus its vacuum component
+  have hsec : Measurable (fun c => transferKernel k β c b) :=
+    Measurable.comp (g := Function.uncurry (transferKernel k β)) (f := fun c : Omega k => (c, b)) hK
+      (measurable_id.prodMk measurable_const)
+  let g : Omega k → ℝ := fun c => transferKernel k β c b - L * w b * w c
+  have hgm : Measurable g := hsec.sub (hw.measurable.const_mul _)
+  have hLw : ∀ c, 0 ≤ L * w c ∧ L * w c ≤ 1 := fun c =>
+    ⟨(mul_pos hL (hw.pos c)).le, (mul_le_mul_of_nonneg_left (hw.le c) hL.le).trans
+      (mul_inv_cancel₀ hL.ne').le⟩
+  have hgi : Integrable (fun c => g c ^ 2) (sliceHaar k) := by
+    have hB : ∀ c, |g c| ≤ 1 + L * w b * L⁻¹ := by
+      intro c
+      refine (abs_sub _ _).trans (add_le_add (hb c b) ?_)
+      rw [abs_of_nonneg (mul_nonneg (hLw b).1 (hw.pos c).le)]
+      exact mul_le_mul_of_nonneg_left (hw.le c) (hLw b).1
+    refine Integrable.of_bound (hgm.pow_const 2).aestronglyMeasurable ((1 + L * w b * L⁻¹) ^ 2)
+      (Filter.Eventually.of_forall (fun c => ?_))
+    rw [Real.norm_eq_abs, abs_pow]
+    exact pow_le_pow_left₀ (abs_nonneg _) (hB c) 2
+  have hgL : MemLp (fun c => (g c : ℂ)) 2 (sliceHaar k) := by
+    refine (memLp_two_iff_integrable_sq_norm
+      (Complex.measurable_ofReal.comp hgm).aestronglyMeasurable).mpr ?_
+    refine hgi.congr (Filter.Eventually.of_forall (fun c => ?_))
+    change g c ^ 2 = ‖(g c : ℂ)‖ ^ 2
+    rw [Complex.norm_real, Real.norm_eq_abs, sq_abs]
+  let G : Lp ℂ 2 (sliceHaar k) := hgL.toLp _
+  have hG : G =ᵐ[sliceHaar k] fun c => (g c : ℂ) := hgL.coeFn_toLp
+  have hwi : Integrable w (sliceHaar k) := groundState_integrable _ hw
+  have hw2 : Integrable (fun c => w c ^ 2) (sliceHaar k) := by
+    by_contra h
+    have := hw.normalized
+    rw [integral_undef h] at this
+    exact zero_ne_one this
+  have hKw : Integrable (fun c => transferKernel k β c b * w c) (sliceHaar k) :=
+    hwi.bdd_mul (c := 1) hsec.aestronglyMeasurable (Filter.Eventually.of_forall (fun c => hb c b))
+  have hKwv : ∫ c, transferKernel k β c b * w c ∂sliceHaar k = L * w b := by
+    rw [← hw.eigen b]
+    exact integral_congr_ae (Filter.Eventually.of_forall (fun c => by
+      simp only [transferKernel_symm k β c b]))
+  have horth : ⟪v, G⟫_ℂ = 0 := by
+    rw [L2.inner_def]
+    have h1 : ∫ c, ⟪v c, G c⟫_ℂ ∂sliceHaar k =
+        ((∫ c, (transferKernel k β c b * w c - L * w b * w c ^ 2) ∂sliceHaar k : ℝ) : ℂ) := by
+      rw [← integral_complex_ofReal]
+      refine integral_congr_ae ?_
+      filter_upwards [hv.coe, hG] with c h1 h2
+      rw [h1, h2]
+      simp only [RCLike.inner_apply, Complex.conj_ofReal, g]
+      push_cast
+      ring
+    rw [h1, integral_sub hKw (hw2.const_mul _), integral_const_mul, hKwv, hw.normalized, mul_one,
+      sub_self, Complex.ofReal_zero]
+  have hGn : ‖G‖ ≤ 2 := by
+    have h1 : ‖G‖ ^ 2 ≤ 1 := by
+      rw [norm_sq_eq_integral, integral_congr_ae (hG.mono (fun c hc => by
+        simp only [hc, Complex.norm_real, Real.norm_eq_abs, sq_abs]) :
+        (fun c => ‖G c‖ ^ 2) =ᵐ[sliceHaar k] fun c => g c ^ 2)]
+      have e : (fun c => g c ^ 2) = fun c => transferKernel k β c b ^ 2 -
+          (2 * (L * w b)) * (transferKernel k β c b * w c) + (L * w b) ^ 2 * w c ^ 2 := by
+        funext c
+        simp only [g]
+        ring
+      have hK2 : Integrable (fun c => transferKernel k β c b ^ 2) (sliceHaar k) :=
+        Integrable.of_bound (hsec.pow_const 2).aestronglyMeasurable 1
+          (Filter.Eventually.of_forall (fun c => by
+            rw [Real.norm_eq_abs, abs_pow]
+            exact pow_le_one₀ (abs_nonneg _) (hb c b)))
+      have hK2' : ∫ c, transferKernel k β c b ^ 2 ∂sliceHaar k ≤ 1 := by
+        calc _ ≤ ∫ _c, (1 : ℝ) ∂sliceHaar k := integral_mono hK2 (integrable_const _) (fun c => by
+              have := pow_le_one₀ (n := 2) (abs_nonneg _) (hb c b)
+              rwa [sq_abs] at this)
+          _ = 1 := by simp
+      have i1 : Integrable (fun c => transferKernel k β c b ^ 2 -
+          (2 * (L * w b)) * (transferKernel k β c b * w c)) (sliceHaar k) :=
+        hK2.sub (hKw.const_mul _)
+      rw [e, integral_add i1 (hw2.const_mul _),
+        integral_sub hK2 (hKw.const_mul _), integral_const_mul, integral_const_mul, hKwv,
+        hw.normalized]
+      nlinarith [sq_nonneg (L * w b)]
+    nlinarith [norm_nonneg G]
+  -- iterating the operator iterates the kernel
+  have h0 := transferKernel_pos k hβ
+  have h1 : ∀ a b, transferKernel k β a b ≤ 1 := fun a b => (transferKernel_bounds k β hβ a b).2
+  have hsecL : ∀ a, Measurable (fun c => transferKernel k β a c) := fun a =>
+    Measurable.comp (g := Function.uncurry (transferKernel k β)) (f := fun c : Omega k => (a, c)) hK
+      (measurable_const.prodMk measurable_id)
+  have hstep : ∀ n : ℕ, ((T^[n] G : Lp ℂ 2 (sliceHaar k)) =ᵐ[sliceHaar k] fun c =>
+      ((kpow (sliceHaar k) (transferKernel k β) n c b - L ^ (n + 1) * w b * w c : ℝ) : ℂ)) →
+      ∀ a, SymmetricKernelOperator.apply (sliceHaar k) (transferKernel k β) (T^[n] G) a =
+        ((kpow (sliceHaar k) (transferKernel k β) (n + 1) a b - L ^ (n + 2) * w b * w a : ℝ) : ℂ) := by
+    intro n hn a
+    have i1 : Integrable (fun c => transferKernel k β a c *
+        kpow (sliceHaar k) (transferKernel k β) n c b) (sliceHaar k) := by
+      refine Integrable.of_bound ((hsecL a).mul (Measurable.comp
+        (g := Function.uncurry (kpow (sliceHaar k) (transferKernel k β) n))
+        (f := fun c : Omega k => (c, b)) (kpow_measurable _ hK n)
+        (measurable_id.prodMk measurable_const))).aestronglyMeasurable 1
+        (Filter.Eventually.of_forall (fun c => ?_))
+      rw [norm_mul, Real.norm_eq_abs, Real.norm_eq_abs]
+      exact mul_le_one_aux (hb a c) (abs_nonneg _) (kpow_abs_le_one _ h0 h1 n c b)
+    have i2 : Integrable (fun c => transferKernel k β a c * w c) (sliceHaar k) :=
+      hwi.bdd_mul (c := 1) (hsecL a).aestronglyMeasurable (Filter.Eventually.of_forall (hb a))
+    have e1 : SymmetricKernelOperator.apply (sliceHaar k) (transferKernel k β) (T^[n] G) a =
+        ((∫ c, (transferKernel k β a c * kpow (sliceHaar k) (transferKernel k β) n c b -
+          L ^ (n + 1) * w b * (transferKernel k β a c * w c)) ∂sliceHaar k : ℝ) : ℂ) := by
+      rw [← integral_complex_ofReal]
+      refine integral_congr_ae (hn.mono (fun c hc => ?_))
+      simp only [hc]
+      push_cast
+      ring
+    rw [e1, integral_sub i1 (i2.const_mul _), integral_const_mul, hw.eigen a]
+    congr 1
+    change kpow (sliceHaar k) (transferKernel k β) (n + 1) a b - _ = _
+    ring
+  have hiter : ∀ n : ℕ, (T^[n] G : Lp ℂ 2 (sliceHaar k)) =ᵐ[sliceHaar k] fun c =>
+      ((kpow (sliceHaar k) (transferKernel k β) n c b - L ^ (n + 1) * w b * w c : ℝ) : ℂ) := by
+    intro n
+    induction n with
+    | zero =>
+      refine hG.trans (Filter.Eventually.of_forall (fun c => ?_))
+      simp only [g, zero_add, pow_one]
+      rfl
+    | succ n ih =>
+      rw [Function.iterate_succ_apply']
+      refine (hTapp (T^[n] G)).trans (Filter.Eventually.of_forall (fun a => ?_))
+      exact hstep n ih a
+  have hfin := hstep n (hiter n) a
+  have hnorm := SymmetricKernelOperator.norm_apply_le (sliceHaar k) (transferKernel k β) hb
+    (T^[n] G) a
+  rw [hfin, Complex.norm_real, Real.norm_eq_abs] at hnorm
+  have hd := (hgap G horth n).2
+  have e2 : L ^ (n + 2) * (w a * w b) = L ^ (n + 2) * w b * w a := by ring
+  rw [e2]
+  refine hnorm.trans (hd.trans (mul_le_mul_of_nonneg_left hGn ?_))
+  exact pow_nonneg (transferGap_factor_nonneg k β hβ) n
+
+/-- Window observables of the actual periodic Wilson weight are cyclic kernel integrals. -/
+theorem wilson_slice_integral (k : Fin 3 → Nat) (t : Nat) {β : ℝ} (hβ : 0 ≤ β)
+    {F : (FiniteTime t → Omega k) → ℝ} (hF : Measurable F) {M : ℝ} (hM : ∀ A, |F A| ≤ M) :
+    ∫ u, F (sliceAt k t u) * Real.exp (-β * finiteWilsonAction k t u) ∂finiteProductHaar k t =
+      ∫ A, F A * ∏ j, transferKernel k β (A j) (A (finiteTimeNext t j))
+        ∂Measure.pi (fun _ : FiniteTime t => sliceHaar k) := by
+  have hp := assembleField_haar_preserving k t
+  have hs : Measurable (sliceAt k t) :=
+    Measurable.of_eval (fun j => Measurable.of_eval (fun l => measurable_pi_apply _))
+  have hw : Measurable (fun u : FiniteRawLink k t → SU2 =>
+      Real.exp (-β * finiteWilsonAction k t u)) :=
+    (Real.continuous_exp.comp (continuous_const.mul (finiteWilsonAction_continuous k t))).measurable
+  have hm : Measurable (fun u : FiniteRawLink k t → SU2 =>
+      F (sliceAt k t u) * Real.exp (-β * finiteWilsonAction k t u)) :=
+    (Measurable.comp (g := F) hF hs).mul hw
+  have hb : ∀ u : FiniteRawLink k t → SU2,
+      ‖F (sliceAt k t u) * Real.exp (-β * finiteWilsonAction k t u)‖ ≤ M := by
+    intro u
+    rw [norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, Real.abs_exp]
+    have h : Real.exp (-β * finiteWilsonAction k t u) ≤ 1 := Real.exp_le_one_iff.mpr
+      (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hβ) (finiteWilsonAction_nonneg k t u))
+    exact (mul_le_of_le_one_right (abs_nonneg _) h).trans (hM _)
+  have hi : Integrable (fun u : FiniteRawLink k t → SU2 =>
+      F (sliceAt k t u) * Real.exp (-β * finiteWilsonAction k t u)) (finiteProductHaar k t) := by
+    have : IsProbabilityMeasure (finiteProductHaar k t) := ⟨finiteProductHaar_univ k t⟩
+    exact Integrable.of_bound hm.aestronglyMeasurable M (Filter.Eventually.of_forall hb)
+  conv_lhs => rw [← hp.map_eq]
+  rw [integral_map hp.measurable.aemeasurable hm.aestronglyMeasurable]
+  refine (integral_prod _ (hp.integrable_comp_of_integrable hi)).trans ?_
+  refine integral_congr_ae (Filter.Eventually.of_forall (fun A => ?_))
+  change ∫ W, F A * Real.exp (-β * finiteWilsonAction k t (assembleField k t (A, W))) ∂_ = _
+  rw [integral_const_mul]
+  simp only [wilsonWeight_step_product]
+  rw [integral_fintype_prod_eq_prod
+    (fun j (V : TemporalSlice k) => stepWeight k β (A j) V (A (finiteTimeNext t j)))]
+  rfl
+
+theorem finiteTimePeriod_pos (t : Nat) : 0 < finiteTimePeriod t :=
+  Nat.pow_pos (by norm_num)
+
+/-- Expectations in the actual finite periodic Wilson measure as ratios of cyclic integrals. -/
+theorem finiteWilsonMeasure_slice_expectation (k : Fin 3 → Nat) (t : Nat) {β : ℝ} (hβ : 0 ≤ β)
+    {F : (FiniteTime t → Omega k) → ℝ} (hF : Measurable F) {M : ℝ} (hM : ∀ A, |F A| ≤ M) :
+    ∫ u, F (sliceAt k t u) ∂finiteWilsonMeasure k t β =
+      (∫ A, F A * ∏ j, transferKernel k β (A j) (A (finiteTimeNext t j))
+        ∂Measure.pi (fun _ : FiniteTime t => sliceHaar k)) /
+      ∫ A, 1 * ∏ j, transferKernel k β (A j) (A (finiteTimeNext t j))
+        ∂Measure.pi (fun _ : FiniteTime t => sliceHaar k) := by
+  have hZ : (finiteWilsonZ k t β).toReal = ∫ A : FiniteTime t → Omega k,
+      1 * ∏ j, transferKernel k β (A j) (A (finiteTimeNext t j))
+        ∂Measure.pi (fun _ : FiniteTime t => sliceHaar k) := by
+    simp only [one_mul]
+    exact finiteWilsonZ_eq_transfer_trace k t β
+  unfold finiteWilsonMeasure
+  rw [integral_smul_measure, integral_withDensity_eq_integral_toReal_smul
+    (finiteWilsonWeight_measurable k t β)
+    (Filter.Eventually.of_forall (finiteWilsonWeight_lt_top k t β)), ENNReal.toReal_inv, hZ,
+    smul_eq_mul, inv_mul_eq_div, ← wilson_slice_integral k t hβ hF hM]
+  congr 1
+  refine integral_congr_ae (Filter.Eventually.of_forall (fun u => ?_))
+  change (ENNReal.ofReal (Real.exp (-β * finiteWilsonAction k t u))).toReal • F (sliceAt k t u) = _
+  rw [ENNReal.toReal_ofReal (Real.exp_pos _).le, smul_eq_mul, mul_comm]
+
+/-- Normalized cyclic integrals converge to stationary-window expectations. -/
+theorem cyclic_integral_limit (k : Fin 3 → Nat) {β : ℝ} {hβ : 0 ≤ β} {w : Omega k → ℝ}
+    {v : Lp ℂ 2 (sliceHaar k)} (hv : IsTransferVacuum k β hβ w v) (m : ℕ)
+    {F : (Fin (m + 1) → Omega k) → ℝ} (hF : Measurable F) {M : ℝ} (hM : ∀ B, |F B| ≤ M) :
+    Tendsto (fun n : ℕ => (∫ B, F B * (pathProd (transferKernel k β) m B *
+      kpow (sliceHaar k) (transferKernel k β) (n + 1) (B (Fin.last m)) (B 0))
+      ∂Measure.pi (fun _ => sliceHaar k)) / ‖transferOperator k β hβ‖ ^ (m + n + 2)) atTop
+      (𝓝 (∫ B, F B ∂stationaryWilsonLaw k β hβ w m)) := by
+  have hL := transferOperator_norm_pos k β hβ
+  have hK : Measurable (Function.uncurry (transferKernel k β)) := transferKernel_measurable k β
+  have h0 := transferKernel_pos k hβ
+  have h1 : ∀ a b, transferKernel k β a b ≤ 1 := fun a b => (transferKernel_bounds k β hβ a b).2
+  have hw := hv.kernel
+  have hbd := kpow_vacuum_bound k hv
+  have hr0 := transferGap_factor_nonneg k β hβ
+  have hr1 := transferGap_factor_lt k β hβ
+  unfold stationaryWilsonLaw
+  rw [integral_windowLaw _ hK h0 h1 hL hw]
+  set L := ‖transferOperator k β hβ‖ with hLdef
+  generalize L * (1 - transferFloor k β * L) = r at hbd hr0 hr1
+  have hq0 : 0 ≤ r / L := div_nonneg hr0 hL.le
+  have hq1 : r / L < 1 := (div_lt_one hL).mpr hr1
+  have hker : ∀ (n : ℕ) a b, |kpow (sliceHaar k) (transferKernel k β) (n + 1) a b / L ^ (n + 2) -
+      w a * w b| ≤ (r / L) ^ n * (2 / L ^ 2) := by
+    intro n a b
+    have hLn := pow_pos hL (n + 2)
+    have e : kpow (sliceHaar k) (transferKernel k β) (n + 1) a b / L ^ (n + 2) - w a * w b =
+        (kpow (sliceHaar k) (transferKernel k β) (n + 1) a b - L ^ (n + 2) * (w a * w b)) /
+          L ^ (n + 2) := by
+      field_simp
+    rw [e, abs_div, abs_of_pos hLn, div_le_iff₀ hLn]
+    refine (hbd n a b).trans (le_of_eq ?_)
+    rw [div_pow, pow_add]
+    field_simp
+  have hpt : ∀ a b, Tendsto (fun n : ℕ =>
+      kpow (sliceHaar k) (transferKernel k β) (n + 1) a b / L ^ (n + 2)) atTop (𝓝 (w a * w b)) := by
+    intro a b
+    rw [tendsto_iff_norm_sub_tendsto_zero]
+    have hlim : Tendsto (fun n : ℕ => (r / L) ^ n * (2 / L ^ 2)) atTop (𝓝 0) := by
+      simpa using (tendsto_pow_atTop_nhds_zero_of_lt_one hq0 hq1).mul_const (2 / L ^ 2)
+    exact squeeze_zero (fun _ => norm_nonneg _) (fun n => hker n a b) hlim
+  have hkb : ∀ (n : ℕ) a b, |kpow (sliceHaar k) (transferKernel k β) (n + 1) a b / L ^ (n + 2)| ≤
+      L⁻¹ * L⁻¹ + 2 / L ^ 2 := by
+    intro n a b
+    have t1 := hker n a b
+    have t2 : |w a * w b| ≤ L⁻¹ * L⁻¹ := by
+      rw [abs_of_pos (mul_pos (hw.pos a) (hw.pos b))]
+      exact mul_le_mul (hw.le a) (hw.le b) (hw.pos b).le (inv_pos.mpr hL).le
+    have t3 : (r / L) ^ n * (2 / L ^ 2) ≤ 2 / L ^ 2 :=
+      mul_le_of_le_one_left (by positivity) (pow_le_one₀ hq0 hq1.le)
+    have t4 := abs_sub_abs_le_abs_sub
+      (kpow (sliceHaar k) (transferKernel k β) (n + 1) a b / L ^ (n + 2)) (w a * w b)
+    linarith
+  have hform : ∀ n : ℕ, (∫ B, F B * (pathProd (transferKernel k β) m B *
+      kpow (sliceHaar k) (transferKernel k β) (n + 1) (B (Fin.last m)) (B 0))
+      ∂Measure.pi (fun _ => sliceHaar k)) / L ^ (m + n + 2) =
+      ∫ B, F B * pathProd (transferKernel k β) m B / L ^ m *
+        (kpow (sliceHaar k) (transferKernel k β) (n + 1) (B (Fin.last m)) (B 0) / L ^ (n + 2))
+      ∂Measure.pi (fun _ => sliceHaar k) := by
+    intro n
+    rw [← integral_div]
+    refine integral_congr_ae (Filter.Eventually.of_forall (fun B => ?_))
+    have e : L ^ (m + n + 2) = L ^ m * L ^ (n + 2) := by rw [← pow_add, add_assoc]
+    simp only [e]
+    field_simp
+  simp only [hform]
+  have hPm := pathProd_measurable hK m
+  refine tendsto_integral_of_dominated_convergence
+    (fun _ => M / L ^ m * (L⁻¹ * L⁻¹ + 2 / L ^ 2)) (fun n => ?_) (integrable_const _)
+    (fun n => Filter.Eventually.of_forall (fun B => ?_))
+    (Filter.Eventually.of_forall (fun B => ?_))
+  · have hkm : Measurable (fun B : Fin (m + 1) → Omega k =>
+        kpow (sliceHaar k) (transferKernel k β) (n + 1) (B (Fin.last m)) (B 0)) :=
+      Measurable.comp (g := Function.uncurry (kpow (sliceHaar k) (transferKernel k β) (n + 1)))
+        (f := fun B : Fin (m + 1) → Omega k => (B (Fin.last m), B 0)) (kpow_measurable _ hK (n + 1))
+        ((measurable_pi_apply _).prodMk (measurable_pi_apply _))
+    exact (((hF.mul hPm).div_const _).mul (hkm.div_const _)).aestronglyMeasurable
+  · have p := pathProd_bounds h0 h1 m B
+    have hM0 : 0 ≤ M := (abs_nonneg _).trans (hM B)
+    rw [norm_mul, Real.norm_eq_abs, Real.norm_eq_abs]
+    refine mul_le_mul ?_ (hkb n _ _) (abs_nonneg _) (div_nonneg hM0 (pow_pos hL m).le)
+    rw [abs_div, abs_of_pos (pow_pos hL m), abs_mul, abs_of_pos p.1]
+    exact div_le_div_of_nonneg_right
+      ((mul_le_of_le_one_right (abs_nonneg _) p.2).trans (hM B)) (pow_pos hL m).le
+  · have h := (hpt (B (Fin.last m)) (B 0)).const_mul
+      (F B * pathProd (transferKernel k β) m B / L ^ m)
+    have e : windowDensity (transferKernel k β) L w m B * F B =
+        F B * pathProd (transferKernel k β) m B / L ^ m * (w (B (Fin.last m)) * w (B 0)) := by
+      unfold windowDensity
+      ring
+    rw [e]
+    exact h
+
+/-- **Original-time stationary law.** At fixed spatial volume and `β ≥ 0`, the law of any
+`m + 1` consecutive time slices under the actual periodic SU(2) Wilson measure converges, as the
+time period tends to infinity, to the stationary window law built from the transfer vacuum. -/
+theorem finiteWilsonMeasure_tendsto_stationary (k : Fin 3 → Nat) {β : ℝ} {hβ : 0 ≤ β}
+    {w : Omega k → ℝ} {v : Lp ℂ 2 (sliceHaar k)} (hv : IsTransferVacuum k β hβ w v) (m : ℕ)
+    {F : (Fin (m + 1) → Omega k) → ℝ} (hF : Measurable F) {M : ℝ} (hM : ∀ B, |F B| ≤ M) :
+    Tendsto (fun t : ℕ => ∫ u, F (firstSlices (finiteTimePeriod_pos t) m (sliceAt k t u))
+      ∂finiteWilsonMeasure k t β) atTop (𝓝 (∫ B, F B ∂stationaryWilsonLaw k β hβ w m)) := by
+  have hL := transferOperator_norm_pos k β hβ
+  have hK : Measurable (Function.uncurry (transferKernel k β)) := transferKernel_measurable k β
+  have h0 := transferKernel_pos k hβ
+  have h1 : ∀ a b, transferKernel k β a b ≤ 1 := fun a b => (transferKernel_bounds k β hβ a b).2
+  have hP := (stationaryWilsonLaw_stationary k hv m).1
+  have hone := cyclic_integral_limit k hv m (F := fun _ => 1) measurable_const (M := 1) (by simp)
+  have hnum := cyclic_integral_limit k hv m hF hM
+  have h1' : ∫ _B, (1 : ℝ) ∂stationaryWilsonLaw k β hβ w m = 1 := by simp
+  rw [h1'] at hone
+  have hrat := hnum.div hone one_ne_zero
+  rw [div_one] at hrat
+  -- the number of integrated slices tends to infinity
+  have hsub : Tendsto (fun t : ℕ => finiteTimePeriod t - (m + 2)) atTop atTop := by
+    refine (tendsto_sub_atTop_nat (m + 2)).comp ?_
+    refine tendsto_atTop_mono (fun t => ?_) tendsto_id
+    exact ((Nat.le_add_right t 2).trans (Nat.lt_two_pow_self).le)
+  refine (hrat.comp hsub).congr' ?_
+  filter_upwards [Filter.eventually_ge_atTop (m + 2)] with t ht
+  have hN : m + 2 ≤ finiteTimePeriod t :=
+    ht.trans ((Nat.le_add_right t 2).trans (Nat.lt_two_pow_self).le)
+  have hmn : finiteTimePeriod t = (m + 1) + ((finiteTimePeriod t - (m + 2)) + 1) := by omega
+  have hfs : Measurable (firstSlices (X := Omega k) (finiteTimePeriod_pos t) m) :=
+    Measurable.of_eval (fun s => measurable_pi_apply _)
+  have hexp := finiteWilsonMeasure_slice_expectation k t hβ
+    (F := fun A => F (firstSlices (finiteTimePeriod_pos t) m A))
+    (Measurable.comp (g := F) hF hfs) (M := M) (fun _ => hM _)
+  have c1 := cyclic_integral (sliceHaar k) hK h0 h1 (finiteTimePeriod_pos t) m _ hmn hF hM
+  have c2 := cyclic_integral (sliceHaar k) hK h0 h1 (finiteTimePeriod_pos t) m _ hmn
+    (F := fun _ => 1) measurable_const (M := 1) (by simp)
+  have e1 : (∫ u, F (firstSlices (finiteTimePeriod_pos t) m (sliceAt k t u))
+      ∂finiteWilsonMeasure k t β) = _ := hexp.trans (congrArg₂ (fun x y : ℝ => x / y) c1 c2)
+  rw [e1]
+  have hLn := pow_pos hL (m + (finiteTimePeriod t - (m + 2)) + 2)
+  exact div_div_div_cancel_right₀ hLn.ne' _ _
+#print axioms stationaryWilsonLaw_stationary
+#print axioms kpow_vacuum_bound
+#print axioms finiteWilsonMeasure_tendsto_stationary
+end
+end AxiomWilsonStationaryCandidate
+
+/-! Verified endpoint of the strong-coupling program. -/
+namespace AxiomWilsonStationaryCandidate
+/-- There is an explicit coupling window in which one positive lattice gap serves every spatial
+volume. This says nothing about large `β`; `SU2UniformPhysicalGap` remains open. -/
+def su2StrongCouplingVolumeUniformGap : Prop :=
+  ∀ (β : ℝ) (hβ : 0 < β), 6720 * β < 1 → ∃ g : ℝ, 0 < g ∧ ∀ k, HasLatticeGap k β hβ.le g
+
+theorem su2StrongCouplingVolumeUniformGap_verified : su2StrongCouplingVolumeUniformGap :=
+  fun _ hβ hs => ⟨_, strongCoupling_gap_pos hβ hs, strongCoupling_uniform_gap hβ hs.le⟩
+#print axioms su2StrongCouplingVolumeUniformGap_verified
+end AxiomWilsonStationaryCandidate
+
 #massgapAuditAll
