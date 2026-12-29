@@ -12196,4 +12196,212 @@ theorem finiteSU2C04_verified : finiteSU2C04 := by
 end
 end AxiomWilsonStationaryCandidate
 
+/-! FIN-C12.TARGET An exact, non-placeholder statement of the uniform gap for the SU(2) lattice
+family, together with proofs that two weaker formulations are not adequate targets.
+`SU2UniformPhysicalGap` is a definition. It is NOT proved here. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory Filter Topology
+open scoped InnerProductSpace
+noncomputable section
+
+/-- One transfer step contracts the vacuum complement by `exp (-g)` relative to the top
+eigenvalue: the gap in lattice units is at least `g`. -/
+def HasLatticeGap (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (g : ℝ) : Prop :=
+  ∀ w v, IsTransferVacuum k β hβ w v → ∀ f, ⟪v, f⟫_ℂ = 0 →
+    ‖transferOperator k β hβ f‖ ≤ Real.exp (-g) * ‖transferOperator k β hβ‖ * ‖f‖
+
+theorem HasLatticeGap.mono {k : Fin 3 → Nat} {β : ℝ} {hβ : 0 ≤ β} {g g' : ℝ}
+    (h : HasLatticeGap k β hβ g) (hg : g' ≤ g) : HasLatticeGap k β hβ g' := by
+  intro w v hv f hf
+  refine (h w v hv f hf).trans ?_
+  have he : Real.exp (-g) ≤ Real.exp (-g') := Real.exp_le_exp.mpr (neg_le_neg hg)
+  exact mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right he (norm_nonneg _)) (norm_nonneg _)
+
+/-- At zero coupling the one-step operator kills the whole vacuum complement. -/
+theorem hasLatticeGap_zero (k : Fin 3 → Nat) (g : ℝ) : HasLatticeGap k 0 le_rfl g := by
+  intro w v hv f hf
+  have h1 : transferFloor k 0 = 1 := by
+    unfold transferFloor
+    rw [neg_zero, zero_mul, Real.exp_zero]
+  have h2 : ‖transferOperator k 0 le_rfl‖ = 1 :=
+    le_antisymm (transferOperator_norm_le_one k 0 le_rfl)
+      (h1.symm.le.trans (transferFloor_le_norm k 0 le_rfl))
+  have h3 := hv.gap f hf
+  rw [h1, h2, one_mul, one_mul, sub_self, zero_mul] at h3
+  exact h3.trans (mul_nonneg (mul_nonneg (Real.exp_pos _).le (norm_nonneg _)) (norm_nonneg _))
+
+/-- Naive target: a volume-uniform gap `m * a n` along some couplings with spacing `a n → 0`. -/
+def NaiveUniformGap : Prop :=
+  ∃ m : ℝ, 0 < m ∧ ∃ β a : ℕ → ℝ, ∃ hβ : ∀ n, 0 ≤ β n, (∀ n, 0 < a n) ∧
+    Tendsto a atTop (𝓝 0) ∧ ∀ n k, HasLatticeGap k (β n) (hβ n) (m * a n)
+
+/-- **Loophole 1.** The naive target is already true, at coupling zero, with no physics in it. -/
+theorem naiveUniformGap_trivial : NaiveUniformGap :=
+  ⟨1, one_pos, fun _ => 0, fun n => 1 / ((n : ℝ) + 1), fun _ => le_rfl,
+    fun n => by positivity, tendsto_one_div_add_atTop_nhds_zero_nat,
+    fun n k => hasLatticeGap_zero k _⟩
+
+/-- Second attempt: also force the coupling to infinity, but leave the spacing free. -/
+def FreeSpacingUniformGap : Prop :=
+  ∃ m : ℝ, 0 < m ∧ ∃ β a : ℕ → ℝ, ∃ hβ : ∀ n, 0 ≤ β n, Tendsto β atTop atTop ∧
+    (∀ n, 0 < a n) ∧ Tendsto a atTop (𝓝 0) ∧ ∀ n k, HasLatticeGap k (β n) (hβ n) (m * a n)
+
+/-- **Loophole 2.** With a free spacing, any volume-uniform lattice gap suffices, however fast it
+closes in `β`. The scaling law, which is the continuum content, is never tested. -/
+theorem freeSpacingUniformGap_of_lattice_gap
+    (h : ∀ (β : ℝ) (hβ : 0 ≤ β), ∃ g, 0 < g ∧ ∀ k, HasLatticeGap k β hβ g) :
+    FreeSpacingUniformGap := by
+  choose g hg hG using fun n : ℕ => h (n : ℝ) (Nat.cast_nonneg n)
+  have h0 := tendsto_one_div_add_atTop_nhds_zero_nat (𝕜 := ℝ)
+  refine ⟨1, one_pos, fun n => (n : ℝ), fun n => min (g n) (1 / ((n : ℝ) + 1)),
+    fun n => Nat.cast_nonneg n, tendsto_natCast_atTop_atTop,
+    fun n => lt_min (hg n) (by positivity), ?_, fun n k => ?_⟩
+  · exact squeeze_zero (fun n => (lt_min (hg n) (by positivity)).le) (fun n => min_le_right _ _) h0
+  · exact (hG n k).mono (by rw [one_mul]; exact min_le_left _ _)
+
+/-- Two-loop asymptotic-freedom spacing for SU(2), `β = 4 / g²`, in units of the lattice Λ. -/
+def su2AsymptoticSpacing (β : ℝ) : ℝ :=
+  (6 * Real.pi ^ 2 * β / 11) ^ (51 / 121 : ℝ) * Real.exp (-(3 * Real.pi ^ 2 / 11) * β)
+
+theorem su2AsymptoticSpacing_pos {β : ℝ} (hβ : 0 < β) : 0 < su2AsymptoticSpacing β :=
+  mul_pos (Real.rpow_pos_of_pos (by positivity) _) (Real.exp_pos _)
+
+/-- **C12 target (OPEN, not proved).** For all large `β` and all large volumes, the lattice gap
+lies between `m` and `M` times the prescribed asymptotic-freedom spacing. -/
+def SU2UniformPhysicalGap : Prop :=
+  ∃ m M : ℝ, 0 < m ∧ ∃ B : ℝ, ∀ (β : ℝ) (hβ : 0 < β), B ≤ β →
+    ∃ k₀ : Fin 3 → Nat, ∀ k, k₀ ≤ k →
+      HasLatticeGap k β hβ.le (m * su2AsymptoticSpacing β) ∧
+      ¬ HasLatticeGap k β hβ.le (M * su2AsymptoticSpacing β)
+
+/-- Consistency check: the upper constant in the target exceeds the lower one. -/
+theorem SU2UniformPhysicalGap.window (h : SU2UniformPhysicalGap) :
+    ∃ m M : ℝ, 0 < m ∧ m < M := by
+  obtain ⟨m, M, hm, B, hB⟩ := h
+  have hp : 0 < max B 1 := lt_max_of_lt_right one_pos
+  obtain ⟨k, hk⟩ := hB (max B 1) hp (le_max_left _ _)
+  refine ⟨m, M, hm, ?_⟩
+  by_contra hle
+  exact (hk k le_rfl).2 ((hk k le_rfl).1.mono
+    (mul_le_mul_of_nonneg_right (not_lt.mp hle) (su2AsymptoticSpacing_pos hp).le))
+#print axioms naiveUniformGap_trivial
+#print axioms freeSpacingUniformGap_of_lattice_gap
+#print axioms SU2UniformPhysicalGap.window
+end
+end AxiomWilsonStationaryCandidate
+
+/-! P2.INF One-site influence estimate for Gibbs averages: the input to Dobrushin's condition. -/
+namespace AxiomWilsonStationaryCandidate.OneSiteGibbs
+open MeasureTheory
+noncomputable section
+variable {G : Type*} [MeasurableSpace G] (ν : Measure G) [IsProbabilityMeasure ν]
+
+def partition (H : G → ℝ) : ℝ := ∫ g, Real.exp (-H g) ∂ν
+def average (H f : G → ℝ) : ℝ := (∫ g, f g * Real.exp (-H g) ∂ν) / partition ν H
+
+theorem weight_integrable {H : G → ℝ} (hH : Measurable H) {C : ℝ} (hC : ∀ g, |H g| ≤ C) :
+    Integrable (fun g => Real.exp (-H g)) ν :=
+  Integrable.of_bound (Real.measurable_exp.comp hH.neg).aestronglyMeasurable (Real.exp C)
+    (Filter.Eventually.of_forall (fun g => by
+      rw [Real.norm_eq_abs, Real.abs_exp]
+      exact Real.exp_le_exp.mpr ((neg_le_abs _).trans (hC g))))
+
+theorem partition_pos {H : G → ℝ} (hH : Measurable H) {C : ℝ} (hC : ∀ g, |H g| ≤ C) :
+    0 < partition ν H := by
+  have h : Real.exp (-C) ≤ partition ν H := by
+    calc Real.exp (-C) = ∫ _g, Real.exp (-C) ∂ν := by simp
+      _ ≤ _ := integral_mono (integrable_const _) (weight_integrable ν hH hC)
+        (fun g => Real.exp_le_exp.mpr (neg_le_neg ((le_abs_self _).trans (hC g))))
+  exact (Real.exp_pos _).trans_le h
+
+/-- If two bounded energies differ by a function of oscillation at most `d`, their Gibbs averages
+of `f` differ by at most `s * (exp d - 1)`, where `s` bounds `|f - c|`. No volume enters. -/
+theorem average_influence {H₁ H₂ f : G → ℝ} (h₁ : Measurable H₁) (h₂ : Measurable H₂)
+    (hf : Measurable f) {C : ℝ} (hC₁ : ∀ g, |H₁ g| ≤ C) (hC₂ : ∀ g, |H₂ g| ≤ C)
+    {d : ℝ} (hd : ∀ g g', (H₁ g - H₂ g) - (H₁ g' - H₂ g') ≤ d)
+    {c s : ℝ} (hs : ∀ g, |f g - c| ≤ s) :
+    |average ν H₁ f - average ν H₂ f| ≤ s * (Real.exp d - 1) := by
+  have hG : Nonempty G := nonempty_of_isProbabilityMeasure ν
+  have hd0 : 0 ≤ d := by
+    obtain ⟨g⟩ := hG
+    simpa using hd g g
+  have hs0 : 0 ≤ s := by
+    obtain ⟨g⟩ := hG
+    exact (abs_nonneg _).trans (hs g)
+  have i₁ := weight_integrable ν h₁ hC₁
+  have i₂ := weight_integrable ν h₂ hC₂
+  have p₁ := partition_pos ν h₁ hC₁
+  have p₂ := partition_pos ν h₂ hC₂
+  -- cross ratios of the two normalized densities
+  have cross : ∀ g, Real.exp (-H₁ g) * partition ν H₂ ≤
+      Real.exp d * (Real.exp (-H₂ g) * partition ν H₁) := by
+    intro g
+    unfold partition
+    rw [← integral_const_mul, ← integral_const_mul, ← integral_const_mul]
+    refine integral_mono (i₂.const_mul _) ((i₁.const_mul _).const_mul _) (fun g' => ?_)
+    simp only [← Real.exp_add]
+    exact Real.exp_le_exp.mpr (by linarith [hd g' g])
+  have cross' : ∀ g, Real.exp (-H₂ g) * partition ν H₁ ≤
+      Real.exp d * (Real.exp (-H₁ g) * partition ν H₂) := by
+    intro g
+    unfold partition
+    rw [← integral_const_mul, ← integral_const_mul, ← integral_const_mul]
+    refine integral_mono (i₁.const_mul _) ((i₂.const_mul _).const_mul _) (fun g' => ?_)
+    simp only [← Real.exp_add]
+    exact Real.exp_le_exp.mpr (by linarith [hd g g'])
+  have dens : ∀ g, |Real.exp (-H₁ g) / partition ν H₁ - Real.exp (-H₂ g) / partition ν H₂| ≤
+      (Real.exp d - 1) * (Real.exp (-H₂ g) / partition ν H₂) := by
+    intro g
+    have a₂ : 0 < Real.exp (-H₂ g) / partition ν H₂ := div_pos (Real.exp_pos _) p₂
+    have u : Real.exp (-H₁ g) / partition ν H₁ ≤
+        Real.exp d * (Real.exp (-H₂ g) / partition ν H₂) := by
+      rw [← mul_div_assoc, div_le_div_iff₀ p₁ p₂, mul_assoc]
+      exact cross g
+    have l : Real.exp (-H₂ g) / partition ν H₂ ≤
+        Real.exp d * (Real.exp (-H₁ g) / partition ν H₁) := by
+      rw [← mul_div_assoc, div_le_div_iff₀ p₂ p₁, mul_assoc]
+      exact cross' g
+    generalize Real.exp (-H₁ g) / partition ν H₁ = x at u l ⊢
+    generalize Real.exp (-H₂ g) / partition ν H₂ = y at u l a₂ ⊢
+    have he : 1 ≤ Real.exp d := Real.one_le_exp hd0
+    rw [abs_le]
+    constructor
+    · by_cases hxy : y ≤ x
+      · nlinarith [mul_nonneg (sub_nonneg.mpr he) a₂.le]
+      · nlinarith [mul_nonneg (sub_nonneg.mpr he) (sub_nonneg.mpr (not_le.mp hxy).le)]
+    · linarith
+  have mass : ∀ {H : G → ℝ}, 0 < partition ν H →
+      ∫ g, Real.exp (-H g) / partition ν H ∂ν = 1 := by
+    intro H hp
+    rw [integral_div]
+    exact div_self hp.ne'
+  have fb : ∀ {H : G → ℝ}, Integrable (fun g => Real.exp (-H g)) ν →
+      Integrable (fun g => (f g - c) * (Real.exp (-H g) / partition ν H)) ν := by
+    intro H hi
+    exact (hi.div_const _).bdd_mul (c := s) (hf.sub_const c).aestronglyMeasurable
+      (Filter.Eventually.of_forall hs)
+  have shift : ∀ {H : G → ℝ}, Integrable (fun g => Real.exp (-H g)) ν → 0 < partition ν H →
+      average ν H f = (∫ g, (f g - c) * (Real.exp (-H g) / partition ν H) ∂ν) + c := by
+    intro H hi hp
+    have e : (fun g => f g * Real.exp (-H g) / partition ν H) = fun g =>
+        (f g - c) * (Real.exp (-H g) / partition ν H) +
+          c * (Real.exp (-H g) / partition ν H) := by
+      funext g
+      ring
+    unfold average
+    rw [← integral_div, e, integral_add (fb hi) ((hi.div_const _).const_mul c),
+      integral_const_mul, mass hp, mul_one]
+  rw [shift i₁ p₁, shift i₂ p₂, add_sub_add_right_eq_sub, ← integral_sub (fb i₁) (fb i₂)]
+  have bound : ∀ g, ‖(f g - c) * (Real.exp (-H₁ g) / partition ν H₁) -
+      (f g - c) * (Real.exp (-H₂ g) / partition ν H₂)‖ ≤
+      s * (Real.exp d - 1) * (Real.exp (-H₂ g) / partition ν H₂) := by
+    intro g
+    rw [← mul_sub, norm_mul, Real.norm_eq_abs, Real.norm_eq_abs, mul_assoc]
+    exact mul_le_mul (hs g) (dens g) (abs_nonneg _) hs0
+  have := norm_integral_le_of_norm_le ((i₂.div_const (partition ν H₂)).const_mul
+    (s * (Real.exp d - 1))) (Filter.Eventually.of_forall bound)
+  rwa [integral_const_mul, mass p₂, mul_one, Real.norm_eq_abs] at this
+#print axioms average_influence
+end
+end AxiomWilsonStationaryCandidate.OneSiteGibbs
 #massgapAuditAll
