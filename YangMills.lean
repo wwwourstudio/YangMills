@@ -56,6 +56,11 @@ import Mathlib.MeasureTheory.Integral.Bochner.Basic
 import Mathlib.MeasureTheory.Function.LocallyIntegrable
 import Mathlib.Analysis.InnerProductSpace.Spectrum
 import Mathlib.Algebra.Order.Field.Basic
+import Mathlib.Analysis.InnerProductSpace.Positive
+import Mathlib.Analysis.SpecialFunctions.Exponential
+import Mathlib.Analysis.InnerProductSpace.Rayleigh
+import Mathlib.Analysis.Normed.Operator.Compact.FredholmAlternative
+import Mathlib.Analysis.Normed.Algebra.GelfandFormula
 /-! Consolidation of all discoverable Axiom Yang–Mills Lean research at commit 05e94e61. External restored reference modules (CoarseProjection, DoobKernel, PlaquetteAction) are not imported; dependent sections are preserved as inactive archive text; proved statements preserve all hypotheses. No unresolved physical claim is an axiom. -/
 
 /-!
@@ -11173,6 +11178,1021 @@ theorem transferOperator_compact (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β)
     (fun u f hf => (transferKernel_integralRep_unit_norm_bound k K u f hf).trans (hM u))
     (transferOperator k β hβ) (transferOperator_apply k β hβ)
 #print axioms transferOperator_compact
+end
+end AxiomWilsonStationaryCandidate
+
+/-! FIN-C04.TM04 Positivity of bounded kernels that are gauge averages of exponentials of
+finite-rank features. -/
+namespace AxiomWilsonStationaryCandidate.SymmetricKernelOperator
+open MeasureTheory Filter Topology
+open scoped ENNReal ComplexConjugate InnerProductSpace
+noncomputable section
+variable {X : Type*} [MeasurableSpace X] (μ : Measure X) [IsProbabilityMeasure μ]
+
+theorem form_integrable (K : X → X → ℝ) (hK : Measurable (Function.uncurry K)) (C : ℝ)
+    (hb : ∀ x y, |K x y| ≤ C) (f : Lp ℂ 2 μ) :
+    Integrable (fun q : X × X => (K q.1 q.2 : ℂ) * (conj (f q.1) * f q.2)) (μ.prod μ) := by
+  have hg : Integrable (fun x => conj (f x)) μ :=
+    Complex.conjCLE.toContinuousLinearMap.integrable_comp ((Lp.memLp f).integrable (by norm_num))
+  have hf : Integrable (fun x => f x) μ := (Lp.memLp f).integrable (by norm_num)
+  refine (hg.mul_prod hf).bdd_mul (c := C) (Complex.measurable_ofReal.comp hK).aestronglyMeasurable
+    (Filter.Eventually.of_forall (fun q => ?_))
+  change ‖(K q.1 q.2 : ℂ)‖ ≤ C
+  rw [Complex.norm_real]
+  exact hb _ _
+
+/-- Real part of the double-integral quadratic form of a kernel. -/
+def formRe (K : X → X → ℝ) (f : Lp ℂ 2 μ) : ℝ :=
+  (∫ q : X × X, (K q.1 q.2 : ℂ) * (conj (f q.1) * f q.2) ∂(μ.prod μ)).re
+
+theorem formRe_rank_one (ψ : X → ℝ) (f : Lp ℂ 2 μ) :
+    0 ≤ formRe μ (fun x y => ψ x * ψ y) f := by
+  have h : (fun q : X × X => ((ψ q.1 * ψ q.2 : ℝ) : ℂ) * (conj (f q.1) * f q.2)) =
+      fun q => conj ((ψ q.1 : ℂ) * f q.1) * ((ψ q.2 : ℂ) * f q.2) := by
+    funext q
+    simp only [map_mul, Complex.conj_ofReal, Complex.ofReal_mul]
+    ring
+  unfold formRe
+  rw [h, integral_prod_mul (fun x => conj ((ψ x : ℂ) * f x)) (fun x => (ψ x : ℂ) * f x),
+    integral_conj, ← Complex.normSq_eq_conj_mul_self, Complex.ofReal_re]
+  exact Complex.normSq_nonneg _
+
+theorem formRe_sum_nonneg {ι : Type*} (S : Finset ι) (c : ι → ℝ) (hc : ∀ s ∈ S, 0 ≤ c s)
+    (ψ : ι → X → ℝ) (hψ : ∀ s, Measurable (ψ s)) (B : ι → ℝ) (hB : ∀ s x, |ψ s x| ≤ B s)
+    (f : Lp ℂ 2 μ) : 0 ≤ formRe μ (fun x y => ∑ s ∈ S, c s * (ψ s x * ψ s y)) f := by
+  have hi : ∀ s ∈ S, Integrable (fun q : X × X =>
+      (c s : ℂ) * (((ψ s q.1 * ψ s q.2 : ℝ) : ℂ) * (conj (f q.1) * f q.2))) (μ.prod μ) := by
+    intro s _
+    refine (form_integrable μ (fun x y => ψ s x * ψ s y)
+      (((hψ s).comp measurable_fst).mul ((hψ s).comp measurable_snd)) (B s * B s)
+      (fun x y => ?_) f).const_mul _
+    rw [abs_mul]
+    exact mul_le_mul (hB s x) (hB s y) (abs_nonneg _) ((abs_nonneg _).trans (hB s x))
+  have he : (fun q : X × X => ((∑ s ∈ S, c s * (ψ s q.1 * ψ s q.2) : ℝ) : ℂ) *
+      (conj (f q.1) * f q.2)) = fun q => ∑ s ∈ S,
+      (c s : ℂ) * (((ψ s q.1 * ψ s q.2 : ℝ) : ℂ) * (conj (f q.1) * f q.2)) := by
+    funext q
+    rw [Complex.ofReal_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl (fun s _ => ?_)
+    rw [Complex.ofReal_mul, mul_assoc]
+  unfold formRe
+  rw [he, integral_finsetSum _ hi, Complex.re_sum]
+  refine Finset.sum_nonneg (fun s hs => ?_)
+  rw [integral_const_mul, Complex.re_ofReal_mul]
+  exact mul_nonneg (hc s hs) (formRe_rank_one μ (ψ s) f)
+
+theorem formRe_nonneg_of_tendsto (K : X → X → ℝ) (KN : ℕ → X → X → ℝ) (C : ℝ)
+    (hm : ∀ N, Measurable (Function.uncurry (KN N))) (hb : ∀ N x y, |KN N x y| ≤ C)
+    (hl : ∀ x y, Tendsto (fun N => KN N x y) atTop (𝓝 (K x y)))
+    (f : Lp ℂ 2 μ) (hp : ∀ N, 0 ≤ formRe μ (KN N) f) : 0 ≤ formRe μ K f := by
+  have hF : Integrable (fun q : X × X => conj (f q.1) * f q.2) (μ.prod μ) := by
+    simpa using form_integrable μ (fun _ _ => (1 : ℝ)) measurable_const 1 (by simp) f
+  have h := tendsto_integral_of_dominated_convergence (μ := μ.prod μ)
+    (F := fun N (q : X × X) => (KN N q.1 q.2 : ℂ) * (conj (f q.1) * f q.2))
+    (f := fun q : X × X => (K q.1 q.2 : ℂ) * (conj (f q.1) * f q.2))
+    (fun q => C * ‖conj (f q.1) * f q.2‖)
+    (fun N => (form_integrable μ (KN N) (hm N) C (hb N) f).aestronglyMeasurable)
+    (hF.norm.const_mul C)
+    (fun N => Filter.Eventually.of_forall (fun q => by
+      rw [norm_mul, Complex.norm_real]
+      exact mul_le_mul_of_nonneg_right (hb N _ _) (norm_nonneg _)))
+    (Filter.Eventually.of_forall (fun q =>
+      ((Complex.continuous_ofReal.tendsto _).comp (hl q.1 q.2)).mul_const _))
+  exact ge_of_tendsto' ((Complex.continuous_re.tendsto _).comp h) hp
+
+set_option maxHeartbeats 1000000 in
+/-- Gauge-averaged exponential feature kernels have nonnegative quadratic form. -/
+theorem formRe_averaged_exp_nonneg {G I : Type*} [MeasurableSpace G] [Fintype I]
+    (ν : Measure G) [IsProbabilityMeasure ν]
+    (φ : I → G → X → ℝ) (hφ : ∀ i, Measurable (Function.uncurry (φ i)))
+    (B : ℝ) (hB : ∀ i g x, |φ i g x| ≤ B)
+    (w : X → ℝ) (hw : Measurable w) (W : ℝ) (hW : ∀ x, |w x| ≤ W) (f : Lp ℂ 2 μ) :
+    0 ≤ formRe μ (fun x y => w x * w y *
+      ∫ p : G × G, Real.exp (∑ i, φ i p.1 x * φ i p.2 y) ∂(ν.prod ν)) f := by
+  classical
+  let S : X → X → G × G → ℝ := fun x y p => ∑ i, φ i p.1 x * φ i p.2 y
+  let m : (n : ℕ) → (Fin n → I) → X → ℝ := fun n s x => ∫ g, ∏ j, φ (s j) g x ∂ν
+  let M : ℝ := ∑ _i : I, B * B
+  have hs1 : ∀ i x, Measurable (fun g => φ i g x) := fun i x =>
+    (hφ i).comp (measurable_id.prodMk measurable_const)
+  have hSm : ∀ x y, Measurable (S x y) := fun x y => Finset.measurable_fun_sum _ (fun i _ =>
+    ((hs1 i x).comp measurable_fst).mul ((hs1 i y).comp measurable_snd))
+  have hSb : ∀ x y p, |S x y p| ≤ M := by
+    intro x y p
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum (fun i _ => ?_))
+    rw [abs_mul]
+    exact mul_le_mul (hB _ _ _) (hB _ _ _) (abs_nonneg _) ((abs_nonneg _).trans (hB i p.1 x))
+  have hm : ∀ n s, Measurable (m n s) := by
+    intro n s
+    refine StronglyMeasurable.measurable ?_
+    exact StronglyMeasurable.integral_prod_left' (μ := ν)
+      (f := fun q : G × X => ∏ j, φ (s j) q.1 q.2)
+      (Finset.measurable_fun_prod _ (fun j _ => hφ (s j))).stronglyMeasurable
+  have hpb : ∀ n (s : Fin n → I) g x, |∏ j, φ (s j) g x| ≤ B ^ n := by
+    intro n s g x
+    rw [Finset.abs_prod]
+    refine (Finset.prod_le_prod₀ (fun j _ => abs_nonneg _) (fun j _ => hB (s j) g x)).trans ?_
+    simp
+  have hmb : ∀ n s x, |m n s x| ≤ B ^ n := by
+    intro n s x
+    have h := norm_integral_le_of_norm_le_const (μ := ν) (C := B ^ n)
+      (f := fun g => ∏ j, φ (s j) g x) (Filter.Eventually.of_forall (fun g => hpb n s g x))
+    simpa using h
+  have hpow : ∀ n x y, ∫ p, S x y p ^ n ∂(ν.prod ν) = ∑ s : Fin n → I, m n s x * m n s y := by
+    intro n x y
+    have he : (fun p => S x y p ^ n) = fun p : G × G =>
+        ∑ s : Fin n → I, (∏ j, φ (s j) p.1 x) * (∏ j, φ (s j) p.2 y) := by
+      funext p
+      simp only [S, Fintype.sum_pow, Finset.prod_mul_distrib]
+    have hint : ∀ (s : Fin n → I) z, Integrable (fun g => ∏ j, φ (s j) g z) ν := fun s z =>
+      Integrable.of_bound (Finset.measurable_fun_prod _ (fun j _ => hs1 (s j) z)).aestronglyMeasurable
+        (B ^ n) (Filter.Eventually.of_forall (fun g => hpb n s g z))
+    rw [he, integral_finsetSum _ (fun s _ => (hint s x).mul_prod (hint s y))]
+    exact Finset.sum_congr rfl (fun s _ => integral_prod_mul (μ := ν) (ν := ν)
+      (fun g => ∏ j, φ (s j) g x) (fun g => ∏ j, φ (s j) g y))
+  have hpi : ∀ x y n, Integrable (fun p => S x y p ^ n / (n.factorial : ℝ)) (ν.prod ν) := by
+    intro x y n
+    refine (Integrable.of_bound ((hSm x y).pow_const n).aestronglyMeasurable (M ^ n)
+      (Filter.Eventually.of_forall (fun p => ?_))).div_const _
+    rw [Real.norm_eq_abs, abs_pow]
+    exact pow_le_pow_left₀ (abs_nonneg _) (hSb x y p) n
+  have htb : ∀ x y N p, |∑ n ∈ Finset.range N, S x y p ^ n / (n.factorial : ℝ)| ≤ Real.exp M := by
+    intro x y N p
+    refine (Finset.abs_sum_le_sum_abs _ _).trans ?_
+    refine le_trans (le_of_eq (Finset.sum_congr rfl (fun n _ => ?_)))
+      ((Real.sum_le_exp_of_nonneg (abs_nonneg (S x y p)) N).trans
+        (Real.exp_le_exp.mpr (hSb x y p)))
+    rw [abs_div, abs_pow, Nat.abs_cast]
+  let KN : ℕ → X → X → ℝ := fun N x y => w x * w y *
+    ∫ p, ∑ n ∈ Finset.range N, S x y p ^ n / (n.factorial : ℝ) ∂(ν.prod ν)
+  have hKN : ∀ N, KN N = fun x y => ∑ s ∈ (Finset.range N).sigma (fun n => (Finset.univ : Finset (Fin n → I))),
+      ((s.1.factorial : ℝ)⁻¹) * ((w x * m s.1 s.2 x) * (w y * m s.1 s.2 y)) := by
+    intro N
+    funext x y
+    simp only [KN]
+    rw [integral_finsetSum _ (fun n _ => hpi x y n), Finset.sum_sigma, Finset.mul_sum]
+    refine Finset.sum_congr rfl (fun n _ => ?_)
+    rw [integral_div, hpow, div_eq_inv_mul, Finset.mul_sum, Finset.mul_sum]
+    exact Finset.sum_congr rfl (fun s _ => by ring)
+  have hW0 : ∀ x : X, 0 ≤ W := fun x => (abs_nonneg _).trans (hW x)
+  refine formRe_nonneg_of_tendsto μ _ KN (W * W * Real.exp M) ?_ ?_ ?_ f ?_
+  · intro N
+    rw [hKN]
+    refine Finset.measurable_fun_sum _ (fun s _ => measurable_const.mul ?_)
+    exact ((hw.mul (hm _ _)).comp measurable_fst).mul ((hw.mul (hm _ _)).comp measurable_snd)
+  · intro N x y
+    simp only [KN]
+    rw [abs_mul, abs_mul]
+    refine mul_le_mul (mul_le_mul (hW x) (hW y) (abs_nonneg _) (hW0 x)) ?_ (abs_nonneg _)
+      (mul_nonneg (hW0 x) (hW0 x))
+    have h := norm_integral_le_of_norm_le_const (μ := ν.prod ν) (C := Real.exp M)
+      (f := fun p => ∑ n ∈ Finset.range N, S x y p ^ n / (n.factorial : ℝ))
+      (Filter.Eventually.of_forall (htb x y N))
+    simpa using h
+  · intro x y
+    refine Tendsto.const_mul _ ?_
+    refine tendsto_integral_of_dominated_convergence (fun _ => Real.exp M)
+      (fun N => (integrable_finsetSum _ (fun n _ => hpi x y n)).aestronglyMeasurable)
+      (integrable_const _) (fun N => Filter.Eventually.of_forall (htb x y N))
+      (Filter.Eventually.of_forall (fun p => ?_))
+    have h := (NormedSpace.expSeries_div_hasSum_exp (S x y p)).tendsto_sum_nat
+    rw [← Real.exp_eq_exp_ℝ] at h
+    exact h
+  · intro N
+    rw [hKN]
+    refine formRe_sum_nonneg (ι := Σ n : ℕ, Fin n → I) μ _
+      (fun s => ((s.1.factorial : ℝ)⁻¹)) (fun s _ => inv_nonneg.mpr (Nat.cast_nonneg _))
+      (fun s x => w x * m s.1 s.2 x)
+      (fun s => hw.mul (hm s.1 s.2)) (fun s => W * |B| ^ s.1) (fun s x => ?_) f
+    rw [abs_mul]
+    refine mul_le_mul (hW x) ((hmb _ _ x).trans ?_) (abs_nonneg _) (hW0 x)
+    exact (le_abs_self _).trans (abs_pow B _).le
+
+theorem inner_operator_re_eq_formRe (K : X → X → ℝ) (hK : Measurable (Function.uncurry K))
+    (hb : ∀ x y, |K x y| ≤ 1) (f : Lp ℂ 2 μ) :
+    (⟪f, operator μ K hK hb f⟫_ℂ).re = formRe μ K f := by
+  rw [inner_operator, formRe, integral_prod _ (kernel_joint_integrable μ K hK hb f f)]
+end
+end AxiomWilsonStationaryCandidate.SymmetricKernelOperator
+
+/-! FIN-C04.TM05 The actual one-step SU(2) transfer operator is positive semidefinite. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory TopologicalSpace MassGapArchive.ConstructedDomain
+open scoped ENNReal ComplexConjugate InnerProductSpace
+local instance : CompactSpace SU2 := su2_compactSpace
+local instance : IsTopologicalGroup SU2 := su2_topological_group
+local instance : SecondCountableTopology Mat2 :=
+  inferInstanceAs (SecondCountableTopology (Fin 2 → Fin 2 → ℂ))
+local instance : SecondCountableTopology SU2 :=
+  Topology.IsInducing.subtypeVal.secondCountableTopology
+noncomputable section
+local instance : MeasurableSpace SU2 := borel SU2
+local instance : BorelSpace SU2 := ⟨rfl⟩
+local instance : IsProbabilityMeasure su2NormalizedHaar := ⟨su2NormalizedHaar_univ⟩
+
+/-- Real coordinates of a group element. -/
+def su2Coord (c : Fin 2 × Fin 2 × Bool) (U : SU2) : ℝ :=
+  if c.2.2 then ((U : Mat2) c.1 c.2.1).re else ((U : Mat2) c.1 c.2.1).im
+
+theorem su2Coord_continuous (c : Fin 2 × Fin 2 × Bool) : Continuous (su2Coord c) := by
+  have h : Continuous (fun U : SU2 => (U : Mat2) c.1 c.2.1) :=
+    continuous_subtypeVal.matrix_elem c.1 c.2.1
+  unfold su2Coord
+  split_ifs
+  · exact Complex.continuous_re.comp h
+  · exact Complex.continuous_im.comp h
+
+theorem su2Coord_abs_le_one (c : Fin 2 × Fin 2 × Bool) (U : SU2) : |su2Coord c U| ≤ 1 := by
+  unfold su2Coord
+  split_ifs
+  · exact (Complex.abs_re_le_norm _).trans (su2_entry_norm_le_one U _ _)
+  · exact (Complex.abs_im_le_norm _).trans (su2_entry_norm_le_one U _ _)
+
+/-- The real trace of `U V⁻¹` is a real inner product of coordinates. -/
+theorem su2_trace_mul_inv_re (U V : SU2) :
+    (Matrix.trace ((U * V⁻¹ : SU2) : Mat2)).re = ∑ c, su2Coord c U * su2Coord c V := by
+  have h : ((U * V⁻¹ : SU2) : Mat2) = (U : Mat2) * star (V : Mat2) := rfl
+  rw [h]
+  simp only [Matrix.trace, Matrix.diag, Matrix.mul_apply, Matrix.star_apply, Fintype.sum_prod_type,
+    Fin.sum_univ_two, Fintype.sum_bool, su2Coord, Complex.add_re, Complex.mul_re, Complex.star_def,
+    Complex.conj_re, Complex.conj_im, ite_true, Bool.false_eq_true, ite_false]
+  ring
+
+abbrev FeatureIndex (k : Fin 3 → Nat) := (SpatialSite k × Fin 3) × (Fin 2 × Fin 2 × Bool)
+
+def stepFeature (k : Fin 3 → Nat) (β : ℝ) (c : FeatureIndex k) (g : TemporalSlice k)
+    (a : Omega k) : ℝ := Real.sqrt (β / 2) * su2Coord c.2 (sliceGauge k g a c.1)
+
+/-- Number of spatial links, as a real number. -/
+def linkCount (k : Fin 3 → Nat) : ℝ := ∑ _z : SpatialSite k, ∑ _i : Fin 3, (1 : ℝ)
+theorem linkCount_nonneg (k : Fin 3 → Nat) : 0 ≤ linkCount k :=
+  Finset.sum_nonneg (fun _ _ => Finset.sum_nonneg (fun _ _ => zero_le_one))
+
+def stepHalfWeight (k : Fin 3 → Nat) (β : ℝ) (a : Omega k) : ℝ :=
+  Real.exp (-β * (sliceAction k a / 2 + linkCount k / 2))
+
+theorem sliceGauge_joint_continuous (k : Fin 3 → Nat) (l : SpatialSite k × Fin 3) :
+    Continuous (fun q : TemporalSlice k × Omega k => sliceGauge k q.1 q.2 l) := by
+  unfold sliceGauge
+  exact ((((continuous_apply l.1).comp continuous_fst).mul
+    ((continuous_apply l).comp continuous_snd)).mul
+    ((continuous_apply (spatialNext k l.1 l.2)).comp continuous_fst).inv)
+
+theorem stepAction_feature (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (g V : TemporalSlice k)
+    (a b : Omega k) :
+    -β * stepAction k (sliceGauge k g a) V b =
+      -β * linkCount k +
+      ∑ c, stepFeature k β c g a * stepFeature k β c V b := by
+  have hq : Real.sqrt (β / 2) * Real.sqrt (β / 2) = β / 2 := Real.mul_self_sqrt (by positivity)
+  have hf : ∑ c, stepFeature k β c g a * stepFeature k β c V b =
+      ∑ z : SpatialSite k, ∑ i : Fin 3,
+        β / 2 * (Matrix.trace ((sliceGauge k g a (z, i) * (sliceGauge k V b (z, i))⁻¹ : SU2) : Mat2)).re := by
+    rw [Fintype.sum_prod_type, Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl (fun z _ => Finset.sum_congr rfl (fun i _ => ?_))
+    rw [su2_trace_mul_inv_re, Finset.mul_sum]
+    refine Finset.sum_congr rfl (fun c _ => ?_)
+    unfold stepFeature
+    generalize Real.sqrt (β / 2) = r at hq
+    rw [← hq]
+    ring
+  rw [hf]
+  unfold stepAction linkCount
+  simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl (fun z _ => Finset.sum_congr rfl (fun i _ => ?_))
+  have hw : sliceGauge k g a (z, i) * V (spatialNext k z i) * (b (z, i))⁻¹ * (V z)⁻¹ =
+      sliceGauge k g a (z, i) * (sliceGauge k V b (z, i))⁻¹ := by
+    simp only [sliceGauge]
+    group
+  rw [hw]
+  unfold su2Defect
+  ring
+
+theorem stepWeight_feature (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (g V : TemporalSlice k)
+    (a b : Omega k) :
+    stepWeight k β (sliceGauge k g a) V b = stepHalfWeight k β a * stepHalfWeight k β b *
+      Real.exp (∑ c, stepFeature k β c g a * stepFeature k β c V b) := by
+  have h := stepAction_feature k β hβ g V a b
+  unfold stepWeight stepHalfWeight
+  rw [sliceAction_gauge, ← Real.exp_add, ← Real.exp_add]
+  congr 1
+  linear_combination h
+
+theorem sliceGauge_continuous (k : Fin 3 → Nat) (a : Omega k) :
+    Continuous (fun g : TemporalSlice k => sliceGauge k g a) := by
+  unfold sliceGauge
+  exact continuous_pi (fun l => ((continuous_apply l.1).mul continuous_const).mul
+    (continuous_apply (spatialNext k l.1 l.2)).inv)
+
+theorem stepWeight_gauge_continuous (k : Fin 3 → Nat) (β : ℝ) (a b : Omega k) :
+    Continuous (fun p : TemporalSlice k × TemporalSlice k =>
+      stepWeight k β (sliceGauge k p.1 a) p.2 b) := by
+  have h1 : Continuous (fun p : TemporalSlice k × TemporalSlice k => sliceGauge k p.1 a) :=
+    (sliceGauge_continuous k a).comp continuous_fst
+  generalize sliceGauge k = G at h1 ⊢
+  have h2 : Continuous (fun p : TemporalSlice k × TemporalSlice k => (G p.1 a, b)) :=
+    Continuous.prodMk h1 continuous_const
+  have h3 : Continuous (fun p : TemporalSlice k × TemporalSlice k => ((G p.1 a, b), p.2)) :=
+    Continuous.prodMk h2 continuous_snd
+  exact Continuous.comp
+    (g := fun q : (Omega k × Omega k) × TemporalSlice k => stepWeight k β q.1.1 q.2 q.1.2)
+    (f := fun p : TemporalSlice k × TemporalSlice k => ((G p.1 a, b), p.2))
+    (stepWeight_continuous k β) h3
+
+theorem stepWeight_gauge_integrable (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (a b : Omega k) :
+    Integrable (fun p : TemporalSlice k × TemporalSlice k =>
+      stepWeight k β (sliceGauge k p.1 a) p.2 b) ((temporalHaar k).prod (temporalHaar k)) := by
+  have hm : Measurable (fun p : TemporalSlice k × TemporalSlice k =>
+      stepWeight k β (sliceGauge k p.1 a) p.2 b) := (stepWeight_gauge_continuous k β a b).measurable
+  have hb : ∀ p : TemporalSlice k × TemporalSlice k,
+      ‖stepWeight k β (sliceGauge k p.1 a) p.2 b‖ ≤ 1 := by
+    intro p
+    have h := stepWeight_bounds k β hβ (sliceGauge k p.1 a) p.2 b
+    rw [Real.norm_eq_abs, abs_of_nonneg ((transferFloor_pos k β).le.trans h.1)]
+    exact h.2
+  exact Integrable.of_bound hm.aestronglyMeasurable 1 (Filter.Eventually.of_forall hb)
+
+set_option maxHeartbeats 1000000 in
+/-- The transfer kernel is a gauge average of an exponential of finitely many real features. -/
+theorem transferKernel_feature (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (a b : Omega k) :
+    transferKernel k β a b = stepHalfWeight k β a * stepHalfWeight k β b *
+      ∫ p : TemporalSlice k × TemporalSlice k,
+        Real.exp (∑ c, stepFeature k β c p.1 a * stepFeature k β c p.2 b)
+        ∂((temporalHaar k).prod (temporalHaar k)) := by
+  have hgid : sliceGauge k 1 b = b := by
+    funext l
+    simp [sliceGauge]
+  have hi := stepWeight_gauge_integrable k β hβ a b
+  calc transferKernel k β a b
+      = ∫ g, transferKernel k β (sliceGauge k g a) b ∂temporalHaar k := by
+        have h : ∀ g, transferKernel k β (sliceGauge k g a) b = transferKernel k β a b := by
+          intro g
+          have := transferKernel_gauge k β g 1 a b
+          rwa [hgid] at this
+        rw [integral_congr_ae (Filter.Eventually.of_forall h), integral_const, probReal_univ, one_smul]
+    _ = ∫ p : TemporalSlice k × TemporalSlice k, stepWeight k β (sliceGauge k p.1 a) p.2 b
+          ∂((temporalHaar k).prod (temporalHaar k)) := (integral_prod _ hi).symm
+    _ = _ := by
+        rw [← integral_const_mul]
+        exact integral_congr_ae (Filter.Eventually.of_forall (fun p =>
+          stepWeight_feature k β hβ p.1 p.2 a b))
+
+set_option maxHeartbeats 1000000 in
+theorem transferOperator_form_nonneg (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β)
+    (f : Lp ℂ 2 (sliceHaar k)) : 0 ≤ (⟪f, transferOperator k β hβ f⟫_ℂ).re := by
+  refine le_of_le_of_eq ?_ (SymmetricKernelOperator.inner_operator_re_eq_formRe (sliceHaar k)
+    (transferKernel k β) (transferKernel_measurable k β) (transferKernel_abs_le_one k β hβ) f).symm
+  have hK : transferKernel k β = fun a b => stepHalfWeight k β a * stepHalfWeight k β b *
+      ∫ p : TemporalSlice k × TemporalSlice k,
+        Real.exp (∑ c, stepFeature k β c p.1 a * stepFeature k β c p.2 b)
+        ∂((temporalHaar k).prod (temporalHaar k)) := by
+    funext a b
+    exact transferKernel_feature k β hβ a b
+  rw [hK]
+  refine SymmetricKernelOperator.formRe_averaged_exp_nonneg (sliceHaar k) (temporalHaar k)
+    (stepFeature k β) (fun c => ?_) (Real.sqrt (β / 2)) (fun c g a => ?_)
+    (stepHalfWeight k β) ?_ 1 (fun a => ?_) f
+  · exact (continuous_const.mul ((su2Coord_continuous c.2).comp
+      (sliceGauge_joint_continuous k c.1))).measurable
+  · unfold stepFeature
+    rw [abs_mul, abs_of_nonneg (Real.sqrt_nonneg _)]
+    exact mul_le_of_le_one_right (Real.sqrt_nonneg _) (su2Coord_abs_le_one _ _)
+  · unfold stepHalfWeight
+    exact (Real.continuous_exp.comp (continuous_const.mul
+      (((sliceAction_continuous k).div_const 2).add continuous_const))).measurable
+  · unfold stepHalfWeight
+    rw [Real.abs_exp]
+    refine Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr hβ) ?_)
+    have h1 := (sliceAction_bounds k a).1
+    have h2 := linkCount_nonneg k
+    exact add_nonneg (div_nonneg h1 zero_le_two) (div_nonneg h2 zero_le_two)
+
+/-- **C04 positivity.** At fixed finite spatial volume and `β ≥ 0`, the actual one-step SU(2)
+Wilson transfer operator is positive semidefinite. This is not a spectral gap. -/
+theorem transferOperator_isPositive (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) :
+    (transferOperator k β hβ).IsPositive := by
+  rw [ContinuousLinearMap.isPositive_def']
+  refine ⟨transferOperator_selfAdjoint k β hβ, fun f => ?_⟩
+  rw [ContinuousLinearMap.reApplyInnerSelf_apply, inner_re_symm]
+  exact transferOperator_form_nonneg k β hβ f
+#print axioms transferOperator_isPositive
+end
+end AxiomWilsonStationaryCandidate
+
+/-! FIN-C04.TM06 Ground state and gap of a compact integral operator whose symmetric kernel
+lies between a positive constant and one. -/
+namespace AxiomWilsonStationaryCandidate.SymmetricKernelOperator
+open MeasureTheory Filter Topology
+open scoped ENNReal ComplexConjugate InnerProductSpace
+noncomputable section
+
+/-- A nonzero compact self-adjoint operator has an eigenvector whose eigenvalue has modulus the
+operator norm. -/
+theorem exists_top_eigenvector {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+    [CompleteSpace E] (T : E →L[ℂ] E) (hs : IsSelfAdjoint T) (hc : IsCompactOperator T)
+    (h0 : T ≠ 0) : ∃ (z : ℂ) (u : E), u ≠ 0 ∧ T u = z • u ∧ ‖z‖ = ‖T‖ := by
+  have : Nontrivial E := by
+    by_contra h
+    rw [not_nontrivial_iff_subsingleton] at h
+    exact h0 (ContinuousLinearMap.ext (fun x => Subsingleton.elim _ _))
+  obtain ⟨z, hz, hzr⟩ := spectrum.exists_eNorm_eq_spectralRadius T
+  rw [ContinuousLinearMap.spectralRadius_eq_eNorm T hs] at hzr
+  have hn : ‖z‖ = ‖T‖ := by
+    have := congrArg ENNReal.toReal hzr
+    simpa using this
+  have hz0 : z ≠ 0 := by
+    intro h
+    rw [h, norm_zero] at hn
+    exact h0 (norm_eq_zero.mp hn.symm)
+  obtain ⟨u, hu⟩ := ((IsCompactOperator.hasEigenvalue_iff_mem_spectrum hc hz0).mpr hz).exists_hasEigenvector
+  exact ⟨z, u, hu.2, hu.apply_eq_smul, hn⟩
+
+/-- A vector attaining the operator norm in the quadratic form is an eigenvector. -/
+theorem eigenvector_of_form_ge {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+    (T : E →L[ℂ] E) (p : E) (h : ‖T‖ * ‖p‖ ^ 2 ≤ (⟪p, T p⟫_ℂ).re) :
+    T p = ((‖T‖ : ℝ) : ℂ) • p := by
+  have h1 := norm_sub_sq (𝕜 := ℂ) (T p) (((‖T‖ : ℝ) : ℂ) • p)
+  have h2 : RCLike.re ⟪T p, ((‖T‖ : ℝ) : ℂ) • p⟫_ℂ = ‖T‖ * (⟪p, T p⟫_ℂ).re := by
+    have hr : (⟪T p, p⟫_ℂ).re = (⟪p, T p⟫_ℂ).re := inner_re_symm (𝕜 := ℂ) _ _
+    rw [inner_smul_right, ← hr]
+    simp
+  have h3 : ‖((‖T‖ : ℝ) : ℂ) • p‖ = ‖T‖ * ‖p‖ := by
+    rw [norm_smul, Complex.norm_real, norm_norm]
+  have h4 := T.le_opNorm p
+  have h5 : ‖T p‖ ^ 2 ≤ (‖T‖ * ‖p‖) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h4 2
+  rw [h2, h3] at h1
+  have h6 := mul_le_mul_of_nonneg_left h (norm_nonneg T)
+  have h7 : ‖T p - ((‖T‖ : ℝ) : ℂ) • p‖ ^ 2 ≤ 0 := by nlinarith
+  have h8 : ‖T p - ((‖T‖ : ℝ) : ℂ) • p‖ = 0 := by
+    exact pow_eq_zero_iff (two_ne_zero) |>.mp (le_antisymm h7 (sq_nonneg _))
+  exact sub_eq_zero.mp (norm_eq_zero.mp h8)
+
+variable {X : Type*} [MeasurableSpace X] (μ : Measure X) [IsProbabilityMeasure μ]
+
+omit [IsProbabilityMeasure μ] in
+theorem norm_sq_eq_integral (f : Lp ℂ 2 μ) : ‖f‖ ^ 2 = ∫ x, ‖f x‖ ^ 2 ∂μ := by
+  have h := inner_self_eq_norm_sq_to_K (𝕜 := ℂ) f
+  rw [L2.inner_def] at h
+  have h1 : (∫ x, ⟪f x, f x⟫_ℂ ∂μ) = ((∫ x, ‖f x‖ ^ 2 ∂μ : ℝ) : ℂ) := by
+    rw [← integral_complex_ofReal]
+    refine integral_congr_ae (Filter.Eventually.of_forall (fun x => ?_))
+    simp only [inner_self_eq_norm_sq_to_K]
+    simp
+  rw [h1] at h
+  have h2 : ((∫ x, ‖f x‖ ^ 2 ∂μ : ℝ) : ℂ) = ((‖f‖ ^ 2 : ℝ) : ℂ) := by rw [h]; simp
+  exact (Complex.ofReal_injective h2).symm
+
+omit [IsProbabilityMeasure μ] in
+theorem sq_norm_integrable (f : Lp ℂ 2 μ) : Integrable (fun x => ‖f x‖ ^ 2) μ :=
+  (memLp_two_iff_integrable_sq_norm (Lp.aestronglyMeasurable f)).mp (Lp.memLp f)
+
+/-- The data of a pointwise positive ground state of the kernel `K` with eigenvalue `lam`. -/
+structure IsKernelGroundState (K : X → X → ℝ) (lam : ℝ) (w : X → ℝ) : Prop where
+  measurable : Measurable w
+  pos : ∀ x, 0 < w x
+  le : ∀ x, w x ≤ lam⁻¹
+  eigen : ∀ x, ∫ y, K x y * w y ∂μ = lam * w x
+  normalized : ∫ x, w x ^ 2 ∂μ = 1
+
+section Existence
+variable (K : X → X → ℝ) (hK : Measurable (Function.uncurry K)) (hb : ∀ x y, |K x y| ≤ 1)
+  (c : ℝ) (hc : 0 < c) (hcK : ∀ x y, c ≤ K x y)
+include hc hcK
+
+theorem operator_norm_ge : c ≤ ‖operator μ K hK hb‖ := by
+  let e : Lp ℂ 2 μ := (memLp_const (1 : ℂ)).toLp (fun _ => (1 : ℂ))
+  have he : e =ᵐ[μ] fun _ => (1 : ℂ) := MemLp.coeFn_toLp _
+  have hen : ‖e‖ ^ 2 = 1 := by
+    rw [norm_sq_eq_integral]
+    rw [integral_congr_ae (he.mono (fun x hx => by simp only [hx, norm_one, one_pow]) :
+      (fun x => ‖e x‖ ^ 2) =ᵐ[μ] fun _ => (1 : ℝ))]
+    simp
+  have hen1 : ‖e‖ = 1 := by nlinarith [norm_nonneg e]
+  have h1 : ∀ x, c ≤ ∫ y, K x y ∂μ := by
+    intro x
+    have hi : Integrable (fun y => K x y) μ := Integrable.of_bound
+      (hK.comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable 1
+      (Filter.Eventually.of_forall (hb x))
+    calc c = ∫ _y, c ∂μ := by simp
+      _ ≤ _ := integral_mono (integrable_const _) hi (hcK x)
+  have hT := operator_coe μ K hK hb e
+  have h2 : ∀ᵐ x ∂μ, c ^ 2 ≤ ‖operator μ K hK hb e x‖ ^ 2 := by
+    filter_upwards [hT] with x hx
+    have hh : ∫ y, (K x y : ℂ) * e y ∂μ = ((∫ y, K x y ∂μ : ℝ) : ℂ) := by
+      rw [← integral_complex_ofReal]
+      exact integral_congr_ae (he.mono (fun y hy => by simp only [hy, mul_one]))
+    rw [hx, hh, Complex.norm_real, Real.norm_eq_abs]
+    exact pow_le_pow_left₀ hc.le ((h1 x).trans (le_abs_self _)) 2
+  have h3 : c ^ 2 ≤ ‖operator μ K hK hb e‖ ^ 2 := by
+    rw [norm_sq_eq_integral]
+    calc c ^ 2 = ∫ _x, c ^ 2 ∂μ := by simp
+      _ ≤ _ := integral_mono_ae (integrable_const _) (sq_norm_integrable μ _) h2
+  have h4 := (operator μ K hK hb).le_opNorm e
+  rw [hen1, mul_one] at h4
+  exact (abs_le_of_sq_le_sq' h3 (norm_nonneg _)).2.trans h4
+
+theorem exists_kernelGroundState (hs : ∀ x y, K x y = K y x)
+    (hcomp : IsCompactOperator (operator μ K hK hb)) :
+    ∃ w, IsKernelGroundState μ K ‖operator μ K hK hb‖ w := by
+  set T := operator μ K hK hb with hTdef
+  have hL : 0 < ‖T‖ := hc.trans_le (operator_norm_ge μ K hK hb c hc hcK)
+  obtain ⟨z, u, hu0, hu, hz⟩ := exists_top_eigenvector T
+    (operator_selfAdjoint μ K hK hb hs) hcomp (norm_pos_iff.mp hL)
+  let p : Lp ℂ 2 μ := ((Lp.memLp u).norm.ofReal (K := ℂ)).toLp _
+  have hp : p =ᵐ[μ] fun x => ((‖u x‖ : ℝ) : ℂ) := MemLp.coeFn_toLp _
+  have hpn : ‖p‖ ^ 2 = ‖u‖ ^ 2 := by
+    rw [norm_sq_eq_integral, norm_sq_eq_integral]
+    refine integral_congr_ae (hp.mono (fun x hx => ?_))
+    simp only [hx, Complex.norm_real, norm_norm]
+  have hform : (⟪p, T p⟫_ℂ).re = ∫ q : X × X, K q.1 q.2 * (‖u q.1‖ * ‖u q.2‖) ∂(μ.prod μ) := by
+    have h1 : ∀ᵐ q ∂(μ.prod μ), p q.1 = ((‖u q.1‖ : ℝ) : ℂ) :=
+      Measure.quasiMeasurePreserving_fst.ae hp
+    have h2 : ∀ᵐ q ∂(μ.prod μ), p q.2 = ((‖u q.2‖ : ℝ) : ℂ) :=
+      Measure.quasiMeasurePreserving_snd.ae hp
+    rw [hTdef, inner_operator_re_eq_formRe, formRe, ← RCLike.re_eq_complex_re,
+      ← integral_re (form_integrable μ K hK 1 hb p)]
+    refine integral_congr_ae ?_
+    filter_upwards [h1, h2] with q hq1 hq2
+    rw [hq1, hq2]
+    simp
+  have hupper : ‖T‖ * ‖p‖ ^ 2 ≤ (⟪p, T p⟫_ℂ).re := by
+    have h1 : ‖⟪u, T u⟫_ℂ‖ = ‖T‖ * ‖p‖ ^ 2 := by
+      rw [hu, inner_smul_right, norm_mul, hz, hpn, inner_self_eq_norm_sq_to_K]
+      simp
+    rw [← h1, hform, hTdef, inner_operator,
+      ← integral_prod _ (kernel_joint_integrable μ K hK hb u u)]
+    refine (norm_integral_le_integral_norm _).trans (le_of_eq ?_)
+    refine integral_congr_ae (Filter.Eventually.of_forall (fun q => ?_))
+    simp only [norm_mul, Complex.norm_real, RCLike.norm_conj, Real.norm_eq_abs]
+    rw [abs_of_pos (hc.trans_le (hcK _ _))]
+  have hTp := eigenvector_of_form_ge T p hupper
+  have hun : 0 < ‖u‖ := norm_pos_iff.mpr hu0
+  -- the everywhere-defined representative
+  let v : X → ℝ := fun x => ‖u x‖ / ‖u‖
+  have hvi : Integrable v μ := ((Lp.memLp u).integrable (by norm_num)).norm.div_const _
+  have hv2 : ∫ x, v x ^ 2 ∂μ = 1 := by
+    simp only [v, div_pow]
+    rw [integral_div, ← norm_sq_eq_integral, div_self (by positivity)]
+  have hKi : ∀ x, Integrable (fun y => K x y * v y) μ := fun x =>
+    hvi.bdd_mul (c := 1) (hK.comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable
+      (Filter.Eventually.of_forall (hb x))
+  let w : X → ℝ := fun x => ‖T‖⁻¹ * ∫ y, K x y * v y ∂μ
+  have hwv : w =ᵐ[μ] v := by
+    have h1 := operator_coe μ K hK hb p
+    have h2 := Lp.coeFn_smul ((‖T‖ : ℝ) : ℂ) p
+    rw [← hTp] at h2
+    filter_upwards [h1, h2, hp] with x hx1 hx2 hx3
+    have h3 : ((∫ y, K x y * ‖u y‖ ∂μ : ℝ) : ℂ) = ((‖T‖ * ‖u x‖ : ℝ) : ℂ) := by
+      rw [← integral_complex_ofReal]
+      have h4 : ∫ y, ((K x y * ‖u y‖ : ℝ) : ℂ) ∂μ = ∫ y, (K x y : ℂ) * p y ∂μ :=
+        integral_congr_ae (hp.mono (fun y hy => by simp only [hy, Complex.ofReal_mul]))
+      rw [h4, ← hx1, hx2, Pi.smul_apply, hx3, smul_eq_mul, Complex.ofReal_mul]
+    have h5 := Complex.ofReal_injective h3
+    have h6 : ∫ y, K x y * v y ∂μ = ‖T‖ * ‖u x‖ / ‖u‖ := by
+      rw [← h5, ← integral_div]
+      exact integral_congr_ae (Filter.Eventually.of_forall (fun y => by simp only [v]; ring))
+    simp only [w, h6, v]
+    field_simp
+  have hv0 : ∀ x, 0 ≤ v x := fun x => by positivity
+  have hvs : Integrable (fun x => v x ^ 2) μ := by
+    simp only [v, div_pow]
+    exact (sq_norm_integrable μ u).div_const _
+  have hvpos : 0 < ∫ y, v y ∂μ := by
+    refine lt_of_le_of_ne (integral_nonneg hv0) (fun h => ?_)
+    have h1 := (integral_eq_zero_iff_of_nonneg hv0 hvi).mp h.symm
+    have h2 : ∫ x, v x ^ 2 ∂μ = 0 := by
+      rw [integral_congr_ae (h1.mono (fun x hx => by simp only [hx, Pi.zero_apply]; norm_num) :
+        (fun x => v x ^ 2) =ᵐ[μ] fun _ => (0 : ℝ))]
+      simp
+    rw [hv2] at h2
+    exact one_ne_zero h2
+  have hv1 : ∫ y, v y ∂μ ≤ 1 := by
+    have h1 : ∫ y, v y ∂μ ≤ ∫ y, (v y ^ 2 + 1) / 2 ∂μ :=
+      integral_mono hvi ((hvs.add (integrable_const 1)).div_const 2)
+        (fun y => by nlinarith [sq_nonneg (v y - 1)])
+    have h2 : ∫ y, (v y ^ 2 + 1) / 2 ∂μ = 1 := by
+      rw [integral_div, integral_add hvs (integrable_const 1), hv2, integral_const, probReal_univ]
+      norm_num
+    exact h1.trans h2.le
+  refine ⟨w, ?_, fun x => ?_, fun x => ?_, fun x => ?_, ?_⟩
+  · refine Measurable.const_mul (f := fun x => ∫ y, K x y * v y ∂μ) ?_ _
+    have hAE : (fun x => ∫ y, K x y * v y ∂μ) = fun x => ∫ y, K x y *
+        ((Lp.aestronglyMeasurable u).norm.mk _ y / ‖u‖) ∂μ := by
+      funext x
+      refine integral_congr_ae ((Lp.aestronglyMeasurable u).norm.ae_eq_mk.mono (fun y hy => ?_))
+      simp only [v]
+      rw [← hy]
+    rw [hAE]
+    exact (StronglyMeasurable.integral_prod_right' (ν := μ)
+      (f := fun q : X × X => K q.1 q.2 * ((Lp.aestronglyMeasurable u).norm.mk _ q.2 / ‖u‖))
+      (hK.mul (((Lp.aestronglyMeasurable u).norm.stronglyMeasurable_mk.measurable.comp
+        measurable_snd).div_const _)).stronglyMeasurable).measurable
+  · refine mul_pos (inv_pos.mpr hL) ((mul_pos hc hvpos).trans_le ?_)
+    rw [← integral_const_mul]
+    exact integral_mono (hvi.const_mul c) (hKi x)
+      (fun y => mul_le_mul_of_nonneg_right (hcK x y) (hv0 y))
+  · refine mul_le_of_le_one_right (inv_nonneg.mpr hL.le) (le_trans ?_ hv1)
+    exact integral_mono (hKi x) hvi (fun y =>
+      mul_le_of_le_one_left (hv0 y) ((le_abs_self _).trans (hb x y)))
+  · rw [integral_congr_ae (hwv.mono (fun y hy => by simp only [hy]) :
+      (fun y => K x y * w y) =ᵐ[μ] fun y => K x y * v y)]
+    simp only [w]
+    field_simp
+  · rw [integral_congr_ae (hwv.mono (fun y hy => by simp only [hy]) :
+      (fun y => w y ^ 2) =ᵐ[μ] fun y => v y ^ 2), hv2]
+end Existence
+
+section Gap
+variable {K : X → X → ℝ} (hK : Measurable (Function.uncurry K)) (hb : ∀ x y, |K x y| ≤ 1)
+  {c lam : ℝ} (hc : 0 < c) (hcK : ∀ x y, c ≤ K x y) (hs : ∀ x y, K x y = K y x) (hl : 0 < lam)
+  {w : X → ℝ} (hw : IsKernelGroundState μ K lam w)
+
+/-- The kernel with a multiple of the ground-state projection removed. -/
+def reducedKernel (K : X → X → ℝ) (c lam : ℝ) (w : X → ℝ) (x y : X) : ℝ :=
+  K x y - c * lam ^ 2 * (w x * w y)
+
+include hw in
+theorem groundState_integrable : Integrable w μ :=
+  Integrable.of_bound hw.measurable.aestronglyMeasurable lam⁻¹ (Filter.Eventually.of_forall
+    (fun x => by rw [Real.norm_eq_abs, abs_of_pos (hw.pos x)]; exact hw.le x))
+
+include hK hb hc hcK hl hw in
+theorem groundState_lower : ∃ d, 0 < d ∧ ∀ x, d ≤ w x := by
+  have hi := groundState_integrable μ hw
+  have h0 : 0 < ∫ y, w y ∂μ := by
+    rw [integral_pos_iff_support_of_nonneg (fun x => (hw.pos x).le) hi]
+    have h : Function.support w = Set.univ := by
+      ext x
+      simp [(hw.pos x).ne']
+    rw [h, measure_univ]
+    exact one_pos
+  refine ⟨lam⁻¹ * (c * ∫ y, w y ∂μ), mul_pos (inv_pos.mpr hl) (mul_pos hc h0), fun x => ?_⟩
+  have h1 : c * ∫ y, w y ∂μ ≤ lam * w x := by
+    rw [← hw.eigen x, ← integral_const_mul]
+    exact integral_mono (hi.const_mul c)
+      (hi.bdd_mul (c := 1) (hK.comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable
+        (Filter.Eventually.of_forall (hb x)))
+      (fun y => mul_le_mul_of_nonneg_right (hcK x y) (hw.pos y).le)
+  rw [inv_mul_le_iff₀ hl]
+  exact h1
+
+omit [IsProbabilityMeasure μ] in
+include hc hcK hl hw in
+theorem reducedKernel_nonneg (x y : X) : 0 ≤ reducedKernel K c lam w x y := by
+  have h1 : w x * w y ≤ lam⁻¹ * lam⁻¹ :=
+    mul_le_mul (hw.le x) (hw.le y) (hw.pos y).le (inv_nonneg.mpr hl.le)
+  have h2 : c * lam ^ 2 * (w x * w y) ≤ c * lam ^ 2 * (lam⁻¹ * lam⁻¹) :=
+    mul_le_mul_of_nonneg_left h1 (by positivity)
+  have h3 : c * lam ^ 2 * (lam⁻¹ * lam⁻¹) = c := by field_simp
+  unfold reducedKernel
+  linarith [hcK x y]
+
+omit [IsProbabilityMeasure μ] in
+include hb hc hcK hl hw in
+theorem reducedKernel_abs_le_one (x y : X) : |reducedKernel K c lam w x y| ≤ 1 := by
+  rw [abs_of_nonneg (reducedKernel_nonneg μ hc hcK hl hw x y)]
+  have h : 0 ≤ c * lam ^ 2 * (w x * w y) :=
+    mul_nonneg (by positivity) (mul_nonneg (hw.pos x).le (hw.pos y).le)
+  unfold reducedKernel
+  linarith [(le_abs_self _).trans (hb x y)]
+
+omit [IsProbabilityMeasure μ] in
+include hK hw in
+theorem reducedKernel_measurable : Measurable (Function.uncurry (reducedKernel K c lam w)) :=
+  hK.sub (measurable_const.mul ((hw.measurable.comp measurable_fst).mul
+    (hw.measurable.comp measurable_snd)))
+
+include hK hb hw in
+theorem reducedKernel_eigen (x : X) :
+    ∫ y, reducedKernel K c lam w x y * w y ∂μ = (lam - c * lam ^ 2) * w x := by
+  have hi := groundState_integrable μ hw
+  have h1 : Integrable (fun y => K x y * w y) μ :=
+    hi.bdd_mul (c := 1) (hK.comp (measurable_const.prodMk measurable_id)).aestronglyMeasurable
+      (Filter.Eventually.of_forall (hb x))
+  have h2 : Integrable (fun y => w y ^ 2) μ := by
+    by_contra h
+    have := hw.normalized
+    rw [integral_undef h] at this
+    exact zero_ne_one this
+  have h3 : (fun y => reducedKernel K c lam w x y * w y) =
+      fun y => K x y * w y - c * lam ^ 2 * w x * w y ^ 2 := by
+    funext y
+    unfold reducedKernel
+    ring
+  rw [h3, integral_sub h1 (h2.const_mul _), integral_const_mul, hw.eigen, hw.normalized]
+  ring
+
+include hK hb hc hcK hl hw in
+theorem reducedKernel_half (g : Lp ℂ 2 μ) :
+    Integrable (fun q : X × X => reducedKernel K c lam w q.1 q.2 * w q.2 / w q.1 * ‖g q.1‖ ^ 2)
+      (μ.prod μ) ∧
+    ∫ q : X × X, reducedKernel K c lam w q.1 q.2 * w q.2 / w q.1 * ‖g q.1‖ ^ 2 ∂(μ.prod μ) =
+      (lam - c * lam ^ 2) * ‖g‖ ^ 2 := by
+  obtain ⟨d, hd, hdw⟩ := groundState_lower μ hK hb hc hcK hl hw
+  have hm := reducedKernel_measurable μ (c := c) hK hw
+  have hi : Integrable (fun q : X × X =>
+      reducedKernel K c lam w q.1 q.2 * w q.2 / w q.1 * ‖g q.1‖ ^ 2) (μ.prod μ) := by
+    refine ((sq_norm_integrable μ g).comp_fst μ).bdd_mul (c := lam⁻¹ / d)
+      ((hm.mul (hw.measurable.comp measurable_snd)).div
+        (hw.measurable.comp measurable_fst)).aestronglyMeasurable
+      (Filter.Eventually.of_forall (fun q => ?_))
+    change |reducedKernel K c lam w q.1 q.2 * w q.2 / w q.1| ≤ _
+    rw [abs_div, abs_mul, abs_of_pos (hw.pos q.1), abs_of_pos (hw.pos q.2)]
+    refine div_le_div₀ (inv_nonneg.mpr hl.le) ?_ hd (hdw q.1)
+    exact (mul_le_of_le_one_left (hw.pos _).le
+      (reducedKernel_abs_le_one μ hb hc hcK hl hw _ _)).trans (hw.le _)
+  refine ⟨hi, ?_⟩
+  rw [integral_prod _ hi, norm_sq_eq_integral, ← integral_const_mul]
+  refine integral_congr_ae (Filter.Eventually.of_forall (fun x => ?_))
+  have h : (fun y => reducedKernel K c lam w x y * w y / w x * ‖g x‖ ^ 2) =
+      fun y => (‖g x‖ ^ 2 / w x) * (reducedKernel K c lam w x y * w y) := by
+    funext y
+    ring
+  simp only
+  rw [h, integral_const_mul, reducedKernel_eigen μ hK hb hw]
+  have := (hw.pos x).ne'
+  field_simp
+
+include hK hb hc hcK hs hl hw in
+theorem reduced_bilinear_bound (g f : Lp ℂ 2 μ) (hf : ∫ y, (w y : ℂ) * f y ∂μ = 0)
+    (t : ℝ) (ht : 0 < t) :
+    2 * ‖⟪g, operator μ K hK hb f⟫_ℂ‖ ≤
+      t * ((lam - c * lam ^ 2) * ‖g‖ ^ 2) + t⁻¹ * ((lam - c * lam ^ 2) * ‖f‖ ^ 2) := by
+  have hm := reducedKernel_measurable μ (c := c) hK hw
+  have hRb := reducedKernel_abs_le_one μ hb hc hcK hl hw
+  have hRi := kernel_joint_integrable μ (reducedKernel K c lam w) hm hRb g f
+  have hgw : Integrable (fun x => (w x : ℂ) * conj (g x)) μ := by
+    refine (Complex.conjCLE.toContinuousLinearMap.integrable_comp
+      ((Lp.memLp g).integrable (by norm_num))).bdd_mul (c := lam⁻¹)
+      (Complex.measurable_ofReal.comp hw.measurable).aestronglyMeasurable
+      (Filter.Eventually.of_forall (fun x => ?_))
+    change ‖(w x : ℂ)‖ ≤ _
+    rw [Complex.norm_real, Real.norm_eq_abs, abs_of_pos (hw.pos x)]
+    exact hw.le x
+  have hfw : Integrable (fun x => (w x : ℂ) * f x) μ := by
+    refine ((Lp.memLp f).integrable (by norm_num)).bdd_mul (c := lam⁻¹)
+      (Complex.measurable_ofReal.comp hw.measurable).aestronglyMeasurable
+      (Filter.Eventually.of_forall (fun x => ?_))
+    change ‖(w x : ℂ)‖ ≤ _
+    rw [Complex.norm_real, Real.norm_eq_abs, abs_of_pos (hw.pos x)]
+    exact hw.le x
+  have hform : ⟪g, operator μ K hK hb f⟫_ℂ = ∫ q : X × X,
+      (reducedKernel K c lam w q.1 q.2 : ℂ) * (conj (g q.1) * f q.2) ∂(μ.prod μ) := by
+    rw [inner_operator, ← integral_prod _ (kernel_joint_integrable μ K hK hb g f)]
+    have h : (fun q : X × X => (K q.1 q.2 : ℂ) * (conj (g q.1) * f q.2)) = fun q =>
+        (reducedKernel K c lam w q.1 q.2 : ℂ) * (conj (g q.1) * f q.2) +
+        ((c * lam ^ 2 : ℝ) : ℂ) * (((w q.1 : ℂ) * conj (g q.1)) * ((w q.2 : ℂ) * f q.2)) := by
+      funext q
+      unfold reducedKernel
+      push_cast
+      ring
+    rw [h, integral_add hRi ((hgw.mul_prod hfw).const_mul _), integral_const_mul,
+      integral_prod_mul (fun x => (w x : ℂ) * conj (g x)) (fun x => (w x : ℂ) * f x), hf]
+    simp
+  obtain ⟨hgi, hgv⟩ := reducedKernel_half μ hK hb hc hcK hl hw g
+  obtain ⟨hfi, hfv⟩ := reducedKernel_half μ hK hb hc hcK hl hw f
+  have hfi' : Integrable (fun q : X × X => reducedKernel K c lam w q.swap.1 q.swap.2 *
+      w q.swap.2 / w q.swap.1 * ‖f q.swap.1‖ ^ 2) (μ.prod μ) := hfi.swap
+  have hfv' := (integral_prod_swap (μ := μ) (ν := μ) (fun q : X × X =>
+    reducedKernel K c lam w q.1 q.2 * w q.2 / w q.1 * ‖f q.1‖ ^ 2)).trans hfv
+  rw [← hgv, ← hfv', ← integral_const_mul, ← integral_const_mul,
+    ← integral_add (hgi.const_mul t) (hfi'.const_mul t⁻¹), hform]
+  refine (mul_le_mul_of_nonneg_left (norm_integral_le_integral_norm _) zero_le_two).trans ?_
+  rw [← integral_const_mul]
+  refine integral_mono (hRi.norm.const_mul 2) ((hgi.const_mul t).add (hfi'.const_mul t⁻¹))
+    (fun q => ?_)
+  have hR := reducedKernel_nonneg μ hc hcK hl hw q.1 q.2
+  have hsy : reducedKernel K c lam w q.2 q.1 = reducedKernel K c lam w q.1 q.2 := by
+    unfold reducedKernel
+    rw [hs q.2 q.1]
+    ring
+  have h1 := hw.pos q.1
+  have h2 := hw.pos q.2
+  simp only [Prod.fst_swap, Prod.snd_swap, norm_mul,
+    Complex.norm_real, RCLike.norm_conj, Real.norm_eq_abs]
+  rw [hsy, abs_of_nonneg hR]
+  generalize reducedKernel K c lam w q.1 q.2 = R at hR
+  generalize ‖g q.1‖ = G
+  generalize ‖f q.2‖ = F
+  generalize w q.1 = a at h1
+  generalize w q.2 = b at h2
+  have key : t * (R * b / a * G ^ 2) + t⁻¹ * (R * a / b * F ^ 2) - 2 * (R * (G * F)) =
+      R * (t * b * G - a * F) ^ 2 / (t * a * b) := by
+    field_simp
+    ring
+  have : 0 ≤ R * (t * b * G - a * F) ^ 2 / (t * a * b) := by positivity
+  linarith
+
+include hc hcK hs hl hw in
+/-- **Fixed-kernel gap.** On the complement of the ground state the operator norm drops from
+`lam` to at most `lam - c * lam ^ 2`. -/
+theorem operator_gap (f : Lp ℂ 2 μ) (hf : ∫ y, (w y : ℂ) * f y ∂μ = 0) :
+    ‖operator μ K hK hb f‖ ≤ (lam - c * lam ^ 2) * ‖f‖ := by
+  have hX : Nonempty X := nonempty_of_isProbabilityMeasure μ
+  obtain ⟨x⟩ := hX
+  have hr : 0 ≤ lam - c * lam ^ 2 := by
+    have h1 := reducedKernel_eigen μ (c := c) hK hb hw x
+    have h2 : 0 ≤ ∫ y, reducedKernel K c lam w x y * w y ∂μ := integral_nonneg
+      (fun y => mul_nonneg (reducedKernel_nonneg μ hc hcK hl hw x y) (hw.pos y).le)
+    rw [h1] at h2
+    exact nonneg_of_mul_nonneg_left h2 (hw.pos x)
+  have hB := reduced_bilinear_bound μ hK hb hc hcK hs hl hw (operator μ K hK hb f) f hf
+  rw [inner_self_eq_norm_sq_to_K] at hB
+  have hn : ‖((‖operator μ K hK hb f‖ : ℝ) : ℂ) ^ 2‖ = ‖operator μ K hK hb f‖ ^ 2 := by
+    rw [norm_pow, Complex.norm_real, norm_norm]
+  generalize lam - c * lam ^ 2 = r at hr hB ⊢
+  generalize ‖operator μ K hK hb f‖ = N at hB hn ⊢
+  have hB' : ∀ t : ℝ, 0 < t → 2 * N ^ 2 ≤ t * (r * N ^ 2) + t⁻¹ * (r * ‖f‖ ^ 2) := by
+    intro t ht
+    have := hB t ht
+    rwa [show ‖(RCLike.ofReal N : ℂ) ^ 2‖ = N ^ 2 from hn] at this
+  rcases hr.eq_or_lt with h0 | h0
+  · have := hB' 1 one_pos
+    rw [← h0] at this ⊢
+    nlinarith
+  · have h1 := hB' r⁻¹ (inv_pos.mpr h0)
+    rw [inv_inv, inv_mul_cancel_left₀ h0.ne'] at h1
+    have h2 : N ^ 2 ≤ (r * ‖f‖) ^ 2 := by nlinarith
+    exact le_of_sq_le_sq h2 (by positivity)
+end Gap
+end
+end AxiomWilsonStationaryCandidate.SymmetricKernelOperator
+
+/-! FIN-C04.TM07 Vacuum and fixed-volume gap of the actual one-step SU(2) transfer operator.
+The gap constant contains `transferFloor k β`, which tends to zero with the spatial volume and
+with `β`. Nothing here is uniform in the regulator: C12 and C13 remain open. -/
+namespace AxiomWilsonStationaryCandidate
+open MeasureTheory TopologicalSpace MassGapArchive.ConstructedDomain
+open scoped ENNReal ComplexConjugate InnerProductSpace
+local instance : CompactSpace SU2 := su2_compactSpace
+local instance : IsTopologicalGroup SU2 := su2_topological_group
+local instance : SecondCountableTopology Mat2 :=
+  inferInstanceAs (SecondCountableTopology (Fin 2 → Fin 2 → ℂ))
+local instance : SecondCountableTopology SU2 :=
+  Topology.IsInducing.subtypeVal.secondCountableTopology
+noncomputable section
+local instance : MeasurableSpace SU2 := borel SU2
+local instance : BorelSpace SU2 := ⟨rfl⟩
+local instance : IsProbabilityMeasure su2NormalizedHaar := ⟨su2NormalizedHaar_univ⟩
+
+/-- `w` is a pointwise positive, gauge-invariant function and `v` its normalized `L²` class, an
+eigenvector of the transfer operator for the eigenvalue `‖T‖`. -/
+structure IsTransferVacuum (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) (w : Omega k → ℝ)
+    (v : Lp ℂ 2 (sliceHaar k)) : Prop where
+  kernel : SymmetricKernelOperator.IsKernelGroundState (sliceHaar k) (transferKernel k β)
+    ‖transferOperator k β hβ‖ w
+  coe : v =ᵐ[sliceHaar k] fun a => (w a : ℂ)
+  norm : ‖v‖ = 1
+  eigen : transferOperator k β hβ v = ((‖transferOperator k β hβ‖ : ℝ) : ℂ) • v
+  gauge : ∀ g a, w (sliceGauge k g a) = w a
+
+theorem transferFloor_le_norm (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) :
+    transferFloor k β ≤ ‖transferOperator k β hβ‖ :=
+  SymmetricKernelOperator.operator_norm_ge (sliceHaar k) (transferKernel k β)
+    (transferKernel_measurable k β) (transferKernel_abs_le_one k β hβ) (transferFloor k β)
+    (transferFloor_pos k β) (fun a b => (transferKernel_bounds k β hβ a b).1)
+
+theorem transferOperator_norm_pos (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) :
+    0 < ‖transferOperator k β hβ‖ := (transferFloor_pos k β).trans_le (transferFloor_le_norm k β hβ)
+
+/-- A normalized, strictly positive, gauge-invariant vacuum exists at every finite regulator. -/
+theorem transferOperator_exists_vacuum (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) :
+    ∃ w v, IsTransferVacuum k β hβ w v := by
+  have hL := transferOperator_norm_pos k β hβ
+  obtain ⟨w, hw0⟩ := SymmetricKernelOperator.exists_kernelGroundState (sliceHaar k)
+    (transferKernel k β) (transferKernel_measurable k β) (transferKernel_abs_le_one k β hβ)
+    (transferFloor k β) (transferFloor_pos k β) (fun a b => (transferKernel_bounds k β hβ a b).1)
+    (transferKernel_symm k β) (transferOperator_compact k β hβ)
+  have hw : SymmetricKernelOperator.IsKernelGroundState (sliceHaar k) (transferKernel k β)
+    ‖transferOperator k β hβ‖ w := hw0
+  have hm : MemLp (fun a => (w a : ℂ)) 2 (sliceHaar k) :=
+    MemLp.of_bound (Complex.measurable_ofReal.comp hw.measurable).aestronglyMeasurable
+      (‖transferOperator k β hβ‖⁻¹) (Filter.Eventually.of_forall (fun a => by
+        rw [Complex.norm_real, Real.norm_eq_abs, abs_of_pos (hw.pos a)]
+        exact hw.le a))
+  have hv : hm.toLp _ =ᵐ[sliceHaar k] fun a => (w a : ℂ) := hm.coeFn_toLp
+  refine ⟨w, hm.toLp _, hw, hv, ?_, ?_, ?_⟩
+  · have h : ‖hm.toLp _‖ ^ 2 = 1 := by
+      rw [SymmetricKernelOperator.norm_sq_eq_integral, ← hw.normalized]
+      refine integral_congr_ae (hv.mono (fun a ha => ?_))
+      simp only [ha, Complex.norm_real, Real.norm_eq_abs, sq_abs]
+    nlinarith [norm_nonneg (hm.toLp _)]
+  · apply Lp.ext
+    filter_upwards [transferOperator_apply k β hβ (hm.toLp _),
+      Lp.coeFn_smul ((‖transferOperator k β hβ‖ : ℝ) : ℂ) (hm.toLp _), hv] with a h1 h2 h3
+    rw [h1, h2, Pi.smul_apply, h3, smul_eq_mul, ← Complex.ofReal_mul, ← hw.eigen a,
+      ← integral_complex_ofReal]
+    exact integral_congr_ae (hv.mono (fun b hb => by simp only [hb, Complex.ofReal_mul]))
+  · intro g a
+    have hgid : ∀ b : Omega k, sliceGauge k 1 b = b := by
+      intro b
+      funext l
+      simp [sliceGauge]
+    have hK : ∀ b, transferKernel k β (sliceGauge k g a) b = transferKernel k β a b := by
+      intro b
+      have h := transferKernel_gauge k β g 1 a b
+      rwa [hgid] at h
+    have h1 := hw.eigen (sliceGauge k g a)
+    simp only [hK] at h1
+    exact (mul_left_cancel₀ hL.ne' ((hw.eigen a).symm.trans h1)).symm
+
+/-- Fixed-regulator gap: orthogonally to the vacuum, one step contracts by at most
+`‖T‖ * (1 - transferFloor * ‖T‖)`. -/
+theorem IsTransferVacuum.gap {k : Fin 3 → Nat} {β : ℝ} {hβ : 0 ≤ β} {w : Omega k → ℝ}
+    {v : Lp ℂ 2 (sliceHaar k)} (h : IsTransferVacuum k β hβ w v) (f : Lp ℂ 2 (sliceHaar k))
+    (hf : ⟪v, f⟫_ℂ = 0) :
+    ‖transferOperator k β hβ f‖ ≤
+      ‖transferOperator k β hβ‖ * (1 - transferFloor k β * ‖transferOperator k β hβ‖) * ‖f‖ := by
+  have hf' : ∫ b, (w b : ℂ) * f b ∂sliceHaar k = 0 := by
+    rw [L2.inner_def] at hf
+    rw [← hf]
+    refine integral_congr_ae (h.coe.mono (fun b hb => ?_))
+    simp only [hb, RCLike.inner_apply, Complex.conj_ofReal]
+    ring
+  have hg := SymmetricKernelOperator.operator_gap (sliceHaar k) (K := transferKernel k β)
+    (transferKernel_measurable k β)
+    (transferKernel_abs_le_one k β hβ) (transferFloor_pos k β)
+    (fun a b => (transferKernel_bounds k β hβ a b).1) (transferKernel_symm k β)
+    (transferOperator_norm_pos k β hβ) h.kernel f hf'
+  refine le_of_le_of_eq hg ?_
+  ring
+
+/-- The contraction factor is genuinely smaller than the top eigenvalue. -/
+theorem transferGap_factor_lt (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) :
+    ‖transferOperator k β hβ‖ * (1 - transferFloor k β * ‖transferOperator k β hβ‖) <
+      ‖transferOperator k β hβ‖ := by
+  have h1 := transferOperator_norm_pos k β hβ
+  have h2 := mul_pos h1 (mul_pos (transferFloor_pos k β) h1)
+  linarith
+
+theorem transferGap_factor_nonneg (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β) :
+    0 ≤ ‖transferOperator k β hβ‖ * (1 - transferFloor k β * ‖transferOperator k β hβ‖) := by
+  have h1 := transferOperator_norm_le_one k β hβ
+  have h2 := (transferFloor_le_norm k β hβ).trans h1
+  refine mul_nonneg (norm_nonneg _) (sub_nonneg.mpr ?_)
+  exact (mul_le_mul h2 h1 (norm_nonneg _) zero_le_one).trans (one_mul 1).le
+
+/-- The vacuum is unique: the top eigenspace is one-dimensional. -/
+theorem IsTransferVacuum.unique {k : Fin 3 → Nat} {β : ℝ} {hβ : 0 ≤ β} {w : Omega k → ℝ}
+    {v : Lp ℂ 2 (sliceHaar k)} (h : IsTransferVacuum k β hβ w v) (f : Lp ℂ 2 (sliceHaar k))
+    (hf : transferOperator k β hβ f = ((‖transferOperator k β hβ‖ : ℝ) : ℂ) • f) :
+    f = ⟪v, f⟫_ℂ • v := by
+  have ho : ⟪v, f - ⟪v, f⟫_ℂ • v⟫_ℂ = 0 := by
+    rw [inner_sub_right, inner_smul_right, inner_self_eq_norm_sq_to_K, h.norm]
+    simp
+  have hg := h.gap _ ho
+  have he : transferOperator k β hβ (f - ⟪v, f⟫_ℂ • v) =
+      ((‖transferOperator k β hβ‖ : ℝ) : ℂ) • (f - ⟪v, f⟫_ℂ • v) := by
+    rw [map_sub, map_smul, hf, h.eigen, smul_sub, smul_comm]
+  rw [he, norm_smul, Complex.norm_real, norm_norm] at hg
+  have hz : ‖f - ⟪v, f⟫_ℂ • v‖ = 0 := by
+    by_contra hne
+    have hp : 0 < ‖f - ⟪v, f⟫_ℂ • v‖ := lt_of_le_of_ne (norm_nonneg _) (Ne.symm hne)
+    exact absurd hg (not_le.mpr (mul_lt_mul_of_pos_right (transferGap_factor_lt k β hβ) hp))
+  exact sub_eq_zero.mp (norm_eq_zero.mp hz)
+
+/-- Exponential decay in the number of time steps, at a rate that is not regulator-uniform. -/
+theorem IsTransferVacuum.decay {k : Fin 3 → Nat} {β : ℝ} {hβ : 0 ≤ β} {w : Omega k → ℝ}
+    {v : Lp ℂ 2 (sliceHaar k)} (h : IsTransferVacuum k β hβ w v) (f : Lp ℂ 2 (sliceHaar k))
+    (hf : ⟪v, f⟫_ℂ = 0) (n : ℕ) :
+    ⟪v, (transferOperator k β hβ)^[n] f⟫_ℂ = 0 ∧ ‖(transferOperator k β hβ)^[n] f‖ ≤
+      (‖transferOperator k β hβ‖ * (1 - transferFloor k β * ‖transferOperator k β hβ‖)) ^ n *
+        ‖f‖ := by
+  induction n with
+  | zero => simpa using hf
+  | succ n ih =>
+    rw [Function.iterate_succ_apply']
+    constructor
+    · have hs := (transferOperator_selfAdjoint k β hβ).isSymmetric v
+        ((transferOperator k β hβ)^[n] f)
+      have hs' : ⟪transferOperator k β hβ v, (transferOperator k β hβ)^[n] f⟫_ℂ =
+        ⟪v, transferOperator k β hβ ((transferOperator k β hβ)^[n] f)⟫_ℂ := hs
+      rw [← hs', h.eigen, inner_smul_left, ih.1, mul_zero]
+    · refine (h.gap _ ih.1).trans ?_
+      rw [pow_succ', mul_assoc _ _ ‖f‖]
+      exact mul_le_mul_of_nonneg_left ih.2 (transferGap_factor_nonneg k β hβ)
+
+/-- **Finite-regulator C04 package** for the periodic SU(2) lattice family: positive,
+self-adjoint, compact one-step operator with a unique gauge-invariant vacuum and a strict gap at
+each fixed `k`, `β`. It does not assert any bound uniform in `k` or `β`. -/
+def finiteSU2C04 : Prop :=
+  ∀ (k : Fin 3 → Nat) (β : ℝ) (hβ : 0 ≤ β),
+    (transferOperator k β hβ).IsPositive ∧ IsCompactOperator (transferOperator k β hβ) ∧
+    ∃ w v, IsTransferVacuum k β hβ w v ∧
+      (∀ f, transferOperator k β hβ f = ((‖transferOperator k β hβ‖ : ℝ) : ℂ) • f →
+        f = ⟪v, f⟫_ℂ • v) ∧
+      ∃ r, 0 ≤ r ∧ r < ‖transferOperator k β hβ‖ ∧
+        ∀ f, ⟪v, f⟫_ℂ = 0 → ‖transferOperator k β hβ f‖ ≤ r * ‖f‖
+
+theorem finiteSU2C04_verified : finiteSU2C04 := by
+  intro k β hβ
+  obtain ⟨w, v, h⟩ := transferOperator_exists_vacuum k β hβ
+  exact ⟨transferOperator_isPositive k β hβ, transferOperator_compact k β hβ, w, v, h, h.unique,
+    _, transferGap_factor_nonneg k β hβ, transferGap_factor_lt k β hβ, h.gap⟩
+#print axioms transferOperator_exists_vacuum
+#print axioms IsTransferVacuum.gap
+#print axioms IsTransferVacuum.unique
+#print axioms IsTransferVacuum.decay
+#print axioms finiteSU2C04_verified
 end
 end AxiomWilsonStationaryCandidate
 
